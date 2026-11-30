@@ -1,2 +1,13 @@
 # Progress
 2026-11-30: dedicated dfs-intelligence-v2 branch created from master; user confirmed Codex clone and clean tracking branch. Initial requirements and static design references added in this documentation commit. No application implementation, integration verification or tests yet. Remote root appears to be Rails/Huginn; original local DFS customizations not yet compared. Next: read-only audit, compare local checkpoint and remote, preserve data/configuration, propose migration plan. Do not start live outreach. Update this file after each phase with commits, tests, decisions and blockers.
+
+## 2026-11-30 · Phase 1 existing system audit
+
+**Status:** Source and checkpoint comparison complete. Recovery and runtime parity require an isolated environment and owner review. [Read the audit, migration gates and file inventory](PHASE_1_EXISTING_SYSTEM_AUDIT.md).
+
+- Fast-forwarded the V2 checkout from `c1850b84` to `ac1bd346`. Read the two agent instructions, 13 specification files and four design files.
+- Found 89 original-only files, 11 shared files with content differences and 19 V2-only files. The bare UI checkpoint at `17233d2` contains 34 files. Preserve the Rails CRM, seven migrations, scheduler, original assets, credential references, consent controls and delivery history before integrating new services.
+- The existing PostgreSQL volume was present. All three original containers were stopped. Current data counts, working credentials and a restorable backup remain unverified. No original service was started.
+- Offline Ruby syntax baseline passed on 541 original and 489 V2 files. Full Rails, Docker integration and browser suites were not run against a database during this audit. Historical integration results and their limitations are recorded in the report.
+- Inspected development connector capabilities and named plugin permission settings. Production grants, costs and entitlements require provider-specific review.
+- Next decision: approve an isolated recovery/parity rehearsal and Phase 2 Sellbird evaluation. Keep the original installation authoritative. No implementation or deployment started.
