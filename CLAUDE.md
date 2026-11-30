@@ -1,0 +1,2 @@
+# Shared agent instructions
+Follow AGENTS.md and docs/MASTER_BLUEPRINT.md. Coordinate with Codex through commits and docs/PROJECT_PROGRESS.md. Review security, architecture and tests; avoid concurrent edits to the same files. Do not expose secrets or execute live campaigns without authorization.

@@ -1,0 +1,21 @@
+{
+  "colors": {
+    "background": "#0d1420",
+    "sidebar": "#141e2d",
+    "panel": "#192536",
+    "border": "#304057",
+    "accent": "#2877c6",
+    "text": "#e1e9f4",
+    "muted": "#9caec3"
+  },
+  "radius": 8,
+  "spacing": [
+    4,
+    8,
+    12,
+    16,
+    24,
+    32
+  ],
+  "status": "proposed"
+}
