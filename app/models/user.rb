@@ -28,6 +28,10 @@ class User < ActiveRecord::Base
             },
             on: :create
 
+  has_many :lead_intelligence_leads, class_name: 'LeadIntelligence::Lead', dependent: :destroy
+  has_many :lead_intelligence_sources, class_name: 'LeadIntelligence::Source', dependent: :destroy
+  has_many :lead_intelligence_memberships, class_name: 'LeadIntelligence::Membership', dependent: :destroy
+  has_many :lead_intelligence_businesses, through: :lead_intelligence_memberships, source: :business
   has_many :user_credentials, dependent: :destroy, inverse_of: :user
   has_many :events, -> { order("events.created_at desc") }, dependent: :delete_all, inverse_of: :user
   has_many :agents, -> { order("agents.created_at desc") }, dependent: :destroy, inverse_of: :user

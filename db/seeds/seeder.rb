@@ -1,5 +1,7 @@
 class Seeder
   def self.seed
+    # Historical migrations load User before the final columns exist.
+    User.reset_column_information
     if User.any?
       puts "At least one User already exists, not seeding."
       exit
@@ -16,6 +18,19 @@ class Seeder
     user.invitation_code = User::INVITATION_CODES.first
     user.admin = true
     user.save!
+
+    businesses = [
+      { key: 'devforge', name: 'DFS DevForge', category: 'technology services' },
+      { key: 'properties', name: 'Alexis Prime Properties', category: 'real estate consultancy' }
+    ]
+    businesses.each do |attributes|
+      business = LeadIntelligence::Business.find_or_create_by!(key: attributes[:key]) do |record|
+        record.assign_attributes(attributes)
+      end
+      LeadIntelligence::Membership.find_or_create_by!(user: user, business: business) do |membership|
+        membership.role = 'owner'
+      end
+    end
 
     if generated_password
       puts "Created the admin user '#{user.username}' with a generated password: #{password}"
