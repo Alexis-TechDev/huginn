@@ -1,0 +1,22 @@
+<% if @section == 'Workflows' %>
+<section class="panel"><div class="rowline"><h2>Discovery workflows</h2><%= link_to 'Manage Huginn agents', agents_path %></div>
+  <% if @workflows.empty? %><p class="empty">No linked agents in this pipeline.</p><% end %>
+  <div class="scroll"><table><thead><tr><th>Agent</th><th>Status</th><th>Last activity</th><th>Last error</th></tr></thead><tbody>
+  <% @workflows.each do |agent| %><tr><td><%= link_to agent.name, agent_path(agent) %></td><td><span class="pill"><%= agent.disabled? ? 'Disabled' : agent.working? ? 'Healthy' : 'Needs attention' %></span></td><td><%= [agent.last_check_at,agent.last_receive_at].compact.max&.to_fs(:short) || 'Pending' %></td><td><%= agent.last_error_log_at ? link_to(agent.last_error_log_at.to_fs(:short), agent_path(agent,tab:'logs')) : '—' %></td></tr><% end %>
+  </tbody></table></div>
+</section>
+<section class="panel">
+  <div class="rowline"><h2>Recent agent activity</h2><%= link_to 'Job queue', jobs_path if current_user.admin? %></div>
+  <% if @workflow_logs.empty? %><p class="empty">No recent log entries for these workflows.</p><% end %>
+  <% @workflow_logs.each do |entry| %>
+    <div class="action-item"><%= link_to entry.agent.name, agent_path(entry.agent,tab:'logs') %>
+      <span class="pill <%= 'hot' if entry.level >= 4 %>"><%= entry.level >= 4 ? 'Error' : 'Activity' %></span>
+      <small><%= entry.created_at.to_fs(:short) %></small>
+    </div>
+  <% end %>
+</section>
+<% elsif @section == 'Followups' %>
+<section class="panel"><h2>Reviewer reminders</h2><p><%= pluralize(@due_count,'follow-up') %> due. Open a lead to review or change its schedule.</p><%= link_to 'View reminder delivery history', lead_intelligence_index_path(business:@business,section:'Discovery',anchor:'reminders') %></section>
+<% else %>
+<div class="split"><section class="panel"><%= dfs_logo(size:64) %><h2>DFS Lead Intelligence System</h2><p>DFS DevForge</p><p>Forge Skills. Build Solutions.</p></section><section class="panel"><h2>Account and system</h2><p><%= link_to 'Account settings', edit_user_registration_path %></p><p><%= link_to 'Credentials', user_credentials_path %></p><p><%= link_to 'AI configuration',lead_intelligence_index_path(business:@business,section:'Intelligence') %></p><p><%= link_to 'Notification settings',lead_intelligence_index_path(business:@business,section:'Notifications') %></p><p><%= link_to 'System health and workflows',lead_intelligence_index_path(business:@business,section:'Workflows') %></p><p><%= link_to 'Huginn administration', admin_users_path if current_user.admin? %></p><p><%= button_to 'Sign out', destroy_user_session_path, method: :delete %></p></section></div>
+<% end %>

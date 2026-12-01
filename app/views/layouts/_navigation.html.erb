@@ -1,17 +1,21 @@
 <div class="navbar-header">
-  <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-1">
+  <button type="button" class="navbar-toggle" data-toggle="collapse" data-target="#bs-example-navbar-collapse-1" aria-controls="bs-example-navbar-collapse-1" aria-expanded="false">
     <span class="sr-only"><%= t('.toggle_navigation') %></span>
     <span class="icon-bar"></span>
     <span class="icon-bar"></span>
     <span class="icon-bar"></span>
   </button>
-  <%= link_to t('.brand'), root_path, :class => 'navbar-brand' %>
+  <div class="dfs-nav-theme"><%= render 'layouts/theme_switch' %></div>
+  <%= link_to root_path, class: 'navbar-brand dfs-tool-brand' do %>
+    <%= dfs_logo(size: 25) %><span>DFS Lead Intelligence</span>
+  <% end %>
 </div>
 
 <div class="collapse navbar-collapse" id="bs-example-navbar-collapse-1">
   
   <% if user_signed_in? %>
     <ul class='nav navbar-nav'>
+      <%= nav_link 'Dashboard', root_path %>
       <%= nav_link t('.agents'), agents_path do %>
         <ul class='dropdown-menu' role='menu'>
           <%= nav_link icon_tag('glyphicon-plus') + " #{t('.new_agent')}", new_agent_path %>
@@ -30,7 +34,7 @@
     <% if user_signed_in? %>
       <form class="navbar-form navbar-left" role="search">
         <div class="form-group">
-          <input type="text" class="form-control" id='agent-navigate' autocomplete="off" placeholder="<%= t('.search') %>">
+          <input type="text" class="form-control" id='agent-navigate' aria-label='Search automation tools' autocomplete="off" placeholder="<%= t('.search') %>">
           <%= image_tag "spinner-arrows.gif", :class => "spinner" %>
         </div>
       </form>

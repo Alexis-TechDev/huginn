@@ -1,0 +1,50 @@
+<% lead_path = lead_intelligence_path(lead,business:lead.business) %>
+<div class="detail-heading">
+  <p class="section-label"><%= lead.business_record&.name %></p>
+  <% if in_board %><h2><%= lead.title.presence || 'Lead details' %></h2><% else %><h1><%= lead.title.presence || 'Lead details' %></h1><% end %>
+  <span class="pill <%= lead.priority %>"><%= lead.priority.humanize %></span>
+</div>
+<div class="detail-grid">
+  <section class="panel intent-panel">
+    <div class="rowline"><h2>Intent assessment</h2><strong class="intent-value"><%= lead.score %><small>/100</small></strong></div>
+    <p><strong><%= lead.intent&.capitalize %></strong></p>
+    <p class="muted"><%= lead.ai_explanation %></p>
+    <dl class="detail-facts">
+      <% %w[intent_direction urgency location stated_budget confidence].each do |key| %><div><dt><%= key.humanize %></dt><dd><%= lead.analysis_details[key].presence || (key == 'location' && lead.location.presence) || 'Unspecified' %></dd></div><% end %>
+    </dl>
+    <%= button_to 'Re-analyze',analyze_lead_intelligence_path(lead,business:lead.business) %>
+  </section>
+  <section class="panel detail-request">
+    <h2>Customer request</h2><p class="copy"><%= lead.content %></p>
+    <%= link_to 'Open original source ↗',lead.source_url,target:'_blank',rel:'noopener noreferrer' %>
+    <h3>Source history</h3><p class="muted"><%= [lead.source, lead.author.presence].compact.join(' · ') %> · Received <%= lead.created_at.to_fs(:short) %></p>
+    <% if (fb = lead.analysis_details['facebook']) %><p>Facebook · <%= fb['type'].capitalize %> · <%= link_to 'Parent post', fb['post_url'], target:'_blank', rel:'noopener noreferrer' %></p><% end %>
+    <% if lead.source_published_at %><p class="muted">Published <%= lead.source_published_at.to_fs(:short) %></p><% end %>
+  </section>
+  <section class="panel detail-work">
+    <h2>Stage and follow-up</h2><p class="muted">Reviewer <%= lead.user.username %></p>
+    <%= form_with model:lead,url:lead_path,scope: :lead,local:true do |f| %>
+      <%= hidden_field_tag :pipeline,'1' if in_board %>
+      <%= f.label :status,'Pipeline stage' %>
+      <%= f.select :status,LeadIntelligence::Lead::STATUSES.map { |status| [LeadIntelligence::Lead::PIPELINE[status]&.first || status.humanize,status] } %>
+      <%= f.label :next_follow_up_at,"Follow up (#{Time.zone.name})" %><%= f.datetime_local_field :next_follow_up_at %>
+      <p><%= f.submit 'Save changes' %></p>
+    <% end %>
+  </section>
+  <section class="panel detail-draft">
+    <h2>Suggested response</h2><p class="copy"><%= lead.response_draft.presence || 'No draft available.' %></p>
+    <% if lead.response_draft.present? %>
+      <% if lead.approved_draft == lead.response_draft %><p class="pill">Approved · <%= lead.approved_at&.to_fs(:short) %></p>
+      <% else %><%= button_to 'Approve for manual outreach',lead_path,method: :patch,params:{pipeline:(in_board ? '1' : nil),lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft)}} %><% end %>
+    <% end %>
+  </section>
+  <section class="panel detail-notes">
+    <h2>Notes and activity</h2>
+    <% if lead.alert_status.present? %><p class="muted">Internal alerts · <%= lead.alert_status.map { |channel,state| "#{channel.humanize} #{state.humanize.downcase}" }.join(' · ') %></p><% end %>
+    <% lead.review_notes.reverse_each do |note| %><p class="copy"><%= note['text'] %><br><small><%= note['by'] %> · <%= note['at'] %></small></p><% end %>
+    <%= form_with url:lead_path,scope: :lead,method: :patch,local:true do |f| %>
+      <%= hidden_field_tag :pipeline,'1' if in_board %><%= f.label :note,'Add a note' %>
+      <%= f.text_area :note,required:true,maxlength:4000,rows:3 %><%= f.submit 'Add note' %>
+    <% end %>
+  </section>
+</div>

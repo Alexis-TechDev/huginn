@@ -1,0 +1,21 @@
+<div class="split">
+  <% charts = {(@section == 'Pipeline' ? 'Pipeline stages' : 'Score distribution') => (@section == 'Pipeline' ? LeadIntelligence::Lead::STATUSES.index_with { |key| @stages.fetch(key,0) } : %w[hot warm cold irrelevant].index_with { |key| @counts.fetch(key,0) }), 'Top discovery sources'=>@origins} %>
+  <% charts.each do |title, counts| %>
+    <section class="panel">
+      <h2><%= title %></h2>
+      <% if counts.empty? %><p class="empty">No attributed leads in this period.</p><% end %>
+      <% counts.each do |key,count| %>
+        <div class="rowline"><span><%= title == 'Top discovery sources' ? key : key.humanize %></span><strong><%= count %></strong></div>
+        <div class="bar" aria-hidden="true"><i style="width:<%= 100.0*count/[@total,1].max %>%"></i></div>
+      <% end %>
+    </section>
+  <% end %>
+</div>
+<% if @section == 'Analytics' %><section class="panel"><h2>Business performance</h2><p class="muted">Lead cohorts created in the last <%= @days %> days</p>
+  <div class="scroll"><table><thead><tr><th>Business</th><th>Leads</th><th>Converted</th><th>Conversion rate</th></tr></thead><tbody>
+    <% @businesses.where(key:@keys).each do |business| %>
+      <% total = @performance.sum { |(key,_), count| key == business.key ? count : 0 }; converted = @performance.fetch([business.key,'converted'],0) %>
+      <tr><td><%= business.name %></td><td><%= total %></td><td><%= converted %></td><td><%= total.zero? ? '—' : number_to_percentage(100.0*converted/total,precision:1) %></td></tr>
+    <% end %>
+  </tbody></table></div>
+</section><% end %>

@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · DFS Lead Intelligence System</title>
+<%= csrf_meta_tags %><%= render 'layouts/dfs_metadata' %>
+</head><body class="dfs-app login"><main class="login-frame">
+  <section class="login-brand">
+    <%= dfs_logo(size:84) %>
+    <p>DFS DevForge</p><h1>DFS Lead Intelligence System</h1>
+    <p>Forge Skills. Build Solutions.</p>
+  </section>
+  <section class="login-form"><div class="login-appearance"><%= render "layouts/theme_switch" %></div><%= render 'layouts/messages' %><%= yield %></section>
+</main></body></html>

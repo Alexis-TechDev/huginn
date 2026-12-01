@@ -1,0 +1,37 @@
+<div class="<%= @section == 'Overview' ? 'overview-grid' : '' %>">
+  <section class="panel activity">
+    <div class="rowline">
+      <div><h2>Discovery activity</h2><p class="muted">Leads created in the selected period</p></div>
+      <nav class="period" aria-label="Activity date range">
+        <% [7,30,90].each do |days| %><%= link_to "#{days} days",lead_intelligence_index_path(business:@business,section:@section,days:days),class:('current' if @days == days),aria:{current:('true' if @days == days)} %><% end %>
+      </nav>
+    </div>
+    <div class="activity-grid">
+      <div class="activity-total"><strong><%= number_with_delimiter(@activity.values.sum) %></strong><span>Leads in <%= @days %> days</span></div>
+      <div>
+        <div class="histogram" role="img" aria-label="Daily lead creation over the last <%= @days %> days. Daily values follow.">
+          <% peak = [@activity.values.max.to_i,1].max %>
+          <% @activity_days.each do |day| %><div class="histogram-day" title="<%= l(day,format: :short) %> · <%= @activity.fetch(day,0) %> leads"><i style="--height:<%= 100.0*@activity.fetch(day,0)/peak %>%"></i></div><% end %>
+        </div>
+        <div class="rowline axis"><span><%= l(@activity_days.first,format: :short) %></span><span><%= l(@activity_days.last,format: :short) %></span></div>
+      </div>
+    </div>
+    <details>
+      <summary>Inspect daily counts</summary>
+      <div class="chart-control"><label for="activity-day">Date</label><select id="activity-day" data-chart-day>
+        <% @activity_days.each do |day| %><option data-count="<%= pluralize(@activity.fetch(day,0),'lead') %>" <%= 'selected' if day == @activity_days.last %>><%= l(day,format: :short) %> (<%= @activity.fetch(day,0) %>)</option><% end %>
+      </select><output data-chart-readout aria-live="polite"></output></div>
+    </details>
+  </section>
+  <% if @section == 'Overview' %>
+    <section class="panel action-panel">
+      <h2>Action queue</h2>
+      <%= link_to lead_intelligence_index_path(business:@business,section:'Approvals'), class:'action-item' do %><span>Drafts awaiting review</span><strong><%= @pending_count %></strong><% end %>
+      <%= link_to lead_intelligence_index_path(business:@business,section:'Followups',due:'1'),class:'action-item' do %><span>Follow-ups due</span><strong><%= @due_count %></strong><% end %>
+      <%= link_to lead_intelligence_index_path(business:@business,section:'Workflows'),class:'action-item' do %><span>Linked workflows</span><strong><%= @workflows.count %></strong><% end %>
+      <%= link_to lead_intelligence_index_path(business:@business,section:'Intelligence'),class:'action-item' do %>
+        <span>AI analysis</span><strong><%= @selected_providers.empty? ? 'Local rules' : pluralize(@selected_providers.size,'provider') %></strong>
+      <% end %>
+    </section>
+  <% end %>
+</div>

@@ -1,0 +1,21 @@
+{
+  "name": "DFS Lead Intelligence System",
+  "short_name": "DFS Lead Intelligence",
+  "description": "Lead discovery and CRM by DFS DevForge. Forge Skills. Build Solutions.",
+  "start_url": "/lead_intelligence",
+  "display": "standalone",
+  "theme_color": "#1a1c19",
+  "background_color": "#f2f3ef",
+  "icons": [
+    {
+      "src": "/dfs-brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/dfs-brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

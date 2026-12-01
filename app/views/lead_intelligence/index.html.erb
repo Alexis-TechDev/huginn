@@ -1,0 +1,23 @@
+<div class="heading page-heading">
+  <div>
+    <p class="muted"><%= @businesses.find_by(key: @business)&.name || 'Portfolio workspace' %></p>
+    <h1><%= {'Overview' => 'Lead overview', 'Pipeline' => (@board ? 'Sales pipeline' : 'Pipeline'), 'Approvals' => 'Outreach approvals'}.fetch(@section, dfs_title(@section)) %></h1>
+  </div>
+  <% if %w[Overview Analytics Pipeline].include?(@section) %>
+    <%= link_to 'Export CSV ↓', export_lead_intelligence_index_path(business: @business), class: 'btn' %>
+  <% end %>
+</div>
+<% if %w[Overview Analytics Pipeline].include?(@section) && !@board %>
+  <div class="cards">
+    <% {'Total leads' => @total, 'Hot leads' => @counts.fetch('hot', 0), 'Scheduled follow-ups' => @followups, 'Converted' => @stages.fetch('converted', 0)}.each do |label, count| %>
+      <div class="kpi"><span><%= label %></span><b><%= number_with_delimiter(count) %></b></div>
+    <% end %>
+  </div>
+  <%= render 'metrics' %>
+<% end %>
+<%= render 'operations' if %w[Workflows Followups Settings].include?(@section) %>
+<%= render 'discovery' if %w[Overview Discovery].include?(@section) %>
+<%= render 'settings' if %w[Intelligence Notifications].include?(@section) %>
+<%= render 'pipeline' if @board %>
+<%= render 'lead_register' if !@board && %w[Overview Pipeline Discovery Approvals Followups].include?(@section) %>
+<%= render 'overview_activity' if %w[Overview Analytics].include?(@section) %>

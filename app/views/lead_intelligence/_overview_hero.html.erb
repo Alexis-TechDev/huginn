@@ -1,0 +1,22 @@
+<% hot = @counts.fetch('hot', 0); warm = @counts.fetch('warm', 0) %>
+<% percentage = @total.positive? ? (100.0 * (hot + warm) / @total).round : nil %>
+<header class="overview-hero">
+  <div class="hero-content">
+    <p class="section-label"><%= @businesses.find_by(key:@business)&.name || 'DFS DevForge workspace' %></p>
+    <h1><%= @business ? 'Business overview' : 'DFS Lead Intelligence System' %></h1>
+    <p><%= @business ? 'Discovery and pipeline activity' : DfsInterfaceHelper::DFS_TAGLINE %></p>
+    <nav class="hero-actions" aria-label="Overview actions">
+      <%= link_to 'Review approvals', lead_intelligence_index_path(business:@business,section:'Approvals'), class:'btn hero-primary' %>
+      <%= link_to 'Live discovery', lead_intelligence_index_path(business:@business,section:'Discovery'), class:'btn' %>
+      <%= link_to 'Export CSV', export_lead_intelligence_index_path(business:@business), class:'btn' %>
+    </nav>
+  </div>
+  <section class="lead-pulse" aria-labelledby="lead-pulse-title">
+    <div><h2 id="lead-pulse-title">Lead mix</h2><p>Share of leads scored Hot or Warm</p></div>
+    <div class="pulse-meter" style="--pulse-value:<%= percentage || 0 %>%">
+      <span class="pulse-ring" aria-hidden="true"></span>
+      <strong><%= percentage ? "#{percentage}%" : '—' %></strong>
+    </div>
+    <dl><div><dt>Hot</dt><dd><%= hot %></dd></div><div><dt>Warm</dt><dd><%= warm %></dd></div></dl>
+  </section>
+</header>

@@ -1,0 +1,36 @@
+<section class="panel" id="conversation">
+  <h2>Conversation and handoff</h2>
+  <% state = lead.outreach_state %>
+  <p><%= state['stopped'] ? 'Outreach stopped' : state['handoff'] ? 'Qualified for human contact' : state['human_controlled'] ? 'Human controlled' : 'Awaiting human approval' %> · Reviewer <%= lead.assigned_reviewer.username %></p>
+  <%= link_to 'Original post', lead.source_url, target: '_blank', rel: 'noopener noreferrer' %>
+  <dl>
+    <% %w[requirements timeline budget preferred_contact_method phone email].each do |field| %>
+      <% if state[field].present? %><dt><%= field.humanize %></dt><dd><%= state[field] %></dd><% end %>
+    <% end %>
+    <dt>Permission to call</dt><dd><%= state['consent_entry_id'] ? "#{state['consent']} · #{state['consent_channel']} · #{state['consent_timestamp']}" : 'No current permission recorded' %></dd>
+  </dl>
+  <% lead.conversation_entries.order(:id).each do |entry| %>
+    <p><b>#<%= entry.id %> · <%= entry.kind.humanize %></b> · <%= entry.channel %> · <%= entry.created_at.to_fs(:short) %><br><%= entry.body %></p>
+  <% end %>
+  <% if @manageable.include?(lead.business) %>
+    <% if lead.user_id == current_user.id %>
+      <%= form_with url:outreach_lead_intelligence_path(lead,business:lead.business), scope: :conversation, local:true do |f| %>
+        <%= f.hidden_field :operation,value:'assign' %><%= f.hidden_field :channel,value:'manual' %>
+        <%= f.label :reference,'Assigned business reviewer',for:'assigned-reviewer' %>
+        <%= f.select :reference, lead.business_record.memberships.where(role:%w[admin owner]).joins(:user).pluck('users.username','users.id'), {selected:lead.assigned_reviewer.id}, id:'assigned-reviewer' %>
+        <%= f.submit 'Assign reviewer' %>
+      <% end %>
+    <% end %>
+    <% if LeadIntelligence::ApprovedEmail.enabled?(lead) && lead.approved_draft.present? && lead.approved_draft == lead.response_draft && state['email_invitation'] && !state['stopped'] && state.dig('modes','email') != 'draft_only' %>
+      <%= button_to 'Send approved email', outreach_lead_intelligence_path(lead,business:lead.business), params:{conversation:{operation:'send_email',reference:Digest::SHA256.hexdigest(lead.approved_draft)}} %>
+    <% end %>
+    <%= form_with url: outreach_lead_intelligence_path(lead, business:lead.business), scope: :conversation, local:true do |f| %>
+      <%= f.label :operation, 'Reviewer action' %>
+      <%= f.select :operation, [['Record received message','inbound'],['Suggest next question','recommend'],['Set channel to draft only','draft_only'],['Require channel approval','approval_required'],['Authorize ongoing invited email replies','automated'],['Save edited draft','edit'],['Reject draft','reject'],['Record stated requirements','requirements'],['Record stated timeline','timeline'],['Record stated budget','budget'],['Record preferred contact method','preferred_contact_method'],['Record voluntarily supplied phone','phone'],['Record voluntarily supplied email','email'],['Verify invitation to email recorded address','permit_email'],['Verify explicit call permission','consent'],['Revoke call permission','revoke'],['Qualify for human contact','handoff'],['Take over conversation','takeover'],['Return to AI drafting','return'],['Stop outreach','stop']] %>
+      <%= f.label :channel %><%= f.select :channel, LeadIntelligence::ConversationEntry::CHANNELS %>
+      <%= f.label :reference, 'Original message reference for incoming messages, or CRM entry number for evidence' %><%= f.text_field :reference, maxlength:250 %>
+      <%= f.label :body, 'Message, draft or exact prospect quote' %><%= f.text_area :body, rows:3, maxlength:8000 %>
+      <%= f.submit 'Save action' %>
+    <% end %>
+  <% end %>
+</section>

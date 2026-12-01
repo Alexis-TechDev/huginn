@@ -1,0 +1,42 @@
+<section class="panel"><div class="rowline"><h2>Source monitoring</h2><%= button_to 'Scan sources now',scan_lead_intelligence_index_path,params:{business:@business,section:@section},method: :post if @manageable.any? %></div>
+<details <%= 'open' if @section == 'Discovery' %>><summary>Registered feeds and scan history (<%= @sources.size %>)</summary><% @sources.each do |s| %><div class="stack"><h3><%= s.name %></h3><p><%= s.business.humanize %> · RSS/Atom · Public · Last success <%= s.last_scanned_at || 'pending' %> · <%= s.enabled? ? 'Enabled' : 'Paused' %> · <%= s.scan_history.last&.fetch('error',nil) || (s.last_scanned_at ? 'Last scan succeeded' : 'Awaiting scan') %></p><% s.scan_history.reverse.first(10).each do |run| %><p><small><%= run['at'] %> · <%= run['scanned'] %> scanned · <%= run['created'] %> new · <%= run.fetch('rejected','unrecorded') %> rejected · <%= run.fetch('duplicates','unrecorded') %> duplicates · <%= run['error'] || 'Success' %></small></p><% end %></div><% end %></details>
+<% if @section == 'Discovery' %>
+<h3>Customer discovery sources</h3>
+<% @customer_sources.group_by { |a| a.options['platform'].start_with?('facebook_') ? 'Facebook' : 'Public feeds and search' }.each do |group, sources| %>
+<h4><%= group %></h4>
+<% if group == 'Facebook' %>
+<p>Managed Page posts require Page authorization. Visitor posts, comments and replies also depend on user-content read access. Additional Pages require a separately authorized Page credential.</p>
+<details><summary>Unavailable Facebook sources</summary>
+<ul><li>Third-party Page posts and comments — public-content access does not establish permission for individual prospect discovery.</li>
+<li>Groups and network-wide keyword search — no supported commercial discovery endpoint.</li>
+<li>Lead forms — requires an authorized form, business leads access and leads_retrieval.</li></ul></details>
+<% end %>
+<% sources.each do |agent| %>
+  <% run = agent.memory; counts = run.fetch('counts', {}) %>
+  <div class="stack"><h4><%= link_to agent.name, agent_path(agent) %></h4>
+    <p><%= agent.options['business'].humanize %> · <%= agent.options['platform'].humanize %> · <%= agent.disabled? ? 'Disabled' : 'Enabled' %> · Authentication: <%= agent.authentication %></p>
+    <p>Last scan: <%= run['last_attempt'] || 'Pending' %> · Last success: <%= run['last_success'] || 'Pending' %> · <%= run['error'] || (run['last_success'] ? 'Last scan succeeded' : 'Awaiting verification') %></p>
+    <% if counts.key?('posts_inspected') %><p><%= counts['posts_inspected'] %> posts inspected · <%= counts['comments_retrieved'] %> top-level comments · <%= counts['replies_retrieved'] %> replies</p><% end %>
+    <% if run['last_attempt'] %><p><%= counts.fetch('scanned',0) %> scanned · <%= counts.fetch('qualified',0) %> new qualified · <%= counts.fetch('rejected',0) %> rejected · <%= counts.fetch('duplicates',0) + counts.fetch('overlap',0) %> duplicates</p><% end %>
+    <% if @manageable.include?(agent.options['business']) %>
+      <%= link_to 'Configure source', edit_agent_path(agent) %>
+      <%= button_to 'Scan this source', scan_lead_intelligence_index_path, method: :post, params: {business: agent.options['business'], section: 'Discovery', customer_source_id: agent.id} unless agent.disabled? %>
+    <% end %>
+  </div>
+<% end %>
+<% end %>
+<% recent_facebook = @scope.where(user_id:current_user.id).where("analysis_details -> 'facebook' IS NOT NULL").order(created_at: :desc).limit(10) %>
+<% if recent_facebook.any? %><h4>Recent Facebook requests</h4><% recent_facebook.each do |lead| %><p><%= link_to lead.intent, lead_intelligence_path(lead,business:lead.business) %> · <%= link_to 'Original request', lead.source_url, rel:'noopener noreferrer', target:'_blank' %></p><% end %><% end %>
+<h3>Huginn collectors</h3><% @receivers.each do |receiver| %><p><%= link_to receiver.name + " configuration", edit_agent_path(receiver) %><% keywords=Array(receiver.options.dig("intent_filters","keywords")) %><% if keywords.any? %> · <%= keywords.join(", ") %><% end %></p><% end %><% @receivers.each do |receiver| %><% receiver.sources.where(user_id:current_user.id).each do |agent| %><p><%= link_to agent.name, agent_path(agent) %> · <%= agent.disabled? ? 'Disabled' : agent.working? ? 'Healthy' : 'Needs attention' %> · <%= receiver.options['business'].presence&.humanize || 'Shared' %> · <%= agent.type.demodulize %>
+ · Last success <%= agent.memory['last_success'] || agent.memory['last_success_at'] || 'unrecorded' %>
+ · Scanned <%= agent.memory.dig('counts','scanned') || 'unrecorded' %>
+ · Qualified in CRM (all time) <%= @scope.where(user_id:current_user.id,source:agent.name).count %>
+ · Collector rejects <%= agent.memory.dig('counts','rejected') || 'see receiver log' %>
+ · <%= agent.memory['error'] %> · Last check <%= agent.last_check_at&.to_fs(:short) || 'pending' %> · <%= link_to 'Scan log and errors', agent_path(agent, tab:'logs') %></p><% end %><% end %><% end %>
+<% if @manageable.any? %><details><summary>Add public RSS or Atom source</summary><%= form_with url:lead_intelligence_index_path,scope: :source,local:true,class:'filters' do |f| %><%= hidden_field_tag :business,@business %><div><%= f.label :name %><%= f.text_field :name,required:true %></div><div><%= f.label :feed_url,'HTTPS feed URL' %><%= f.url_field :feed_url,required:true %></div><div><%= f.label :business %><%= f.select :business,@businesses.where(key:@manageable).pluck(:name,:key) %></div><%= f.submit 'Register source' %><% end %></details><% end %></section>
+<% if @section == 'Discovery' %>
+<section class="panel" id="reminders"><h2>Follow-up worker</h2>
+<% agent = current_user.agents.find_by(type: 'Agents::LeadFollowUpAgent') %>
+<% if agent %><p><%= link_to agent.name, agent_path(agent) %> · <%= agent.disabled? ? 'Disabled' : agent.working? ? 'Healthy' : 'Needs attention' %> · Last sweep <%= agent.memory['last_sweep'] || 'pending' %></p><% else %><p>Reminder worker has not been registered for this reviewer.</p><% end %>
+<h3>Recent reminder deliveries</h3><% audits=LeadIntelligence::Reminder.where(lead_id: @scope.select(:id)).order(updated_at: :desc).limit(15) %>
+<% if audits.empty? %><p>No recorded attempts.</p><% end %><% audits.each do |a| %><p><%= link_to "Lead ##{a.lead_id}",lead_intelligence_path(a.lead_id,business:@business) %> · <%= a.channel %> · <%= a.state.humanize %> · <%= a.updated_at.to_fs(:short) %> <%= a.error_class %></p><% end %></section><% end %>

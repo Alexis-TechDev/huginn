@@ -1,0 +1,3 @@
+<p class="detail-back"><%= link_to '← Pipeline',lead_intelligence_index_path(business:@business,section:'Pipeline') %></p>
+<%= render 'lead_detail',lead:@lead,in_board:false %>
+<%= render 'conversation', lead: @lead %>

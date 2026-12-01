@@ -1,0 +1,37 @@
+<section class="panel lead-register">
+  <div class="rowline"><h2><%= {'Approvals'=>'Drafts awaiting review','Discovery'=>'Recent discoveries','Followups'=>'Scheduled actions','Overview'=>'Recent leads'}.fetch(@section,'Lead register') %></h2>
+  <% if @section == 'Pipeline' %><%= link_to 'Board view',lead_intelligence_index_path(request.query_parameters.except('page','lead_id').merge('view'=>'board')),class:'btn' %><% end %>
+    <% if @section == 'Overview' %><%= link_to 'Open lead management',lead_intelligence_index_path(business:@business,section:'Pipeline') %><% end %>
+    <% if @section == 'Followups' %><%= link_to params[:due] == '1' ? 'Show all scheduled' : 'Only due',lead_intelligence_index_path(business:@business,section:@section,due:(params[:due] == '1' ? nil : '1')) %><% end %>
+  </div>
+  <%= form_with url:lead_intelligence_index_path, method: :get, local:true,class:'filters' do |f| %>
+    <%= hidden_field_tag :business,@business %><%= hidden_field_tag :section,@section %><%= hidden_field_tag :view,'list' if @section == 'Pipeline' %><%= hidden_field_tag :due,params[:due] if @section == 'Followups' %>
+    <div><%= f.label :q,'Search leads' %><%= f.search_field :q,value:params[:q],placeholder:'Title, content or source' %></div>
+    <div><%= f.label :priority %><%= f.select :priority,options_for_select(%w[hot warm cold irrelevant],params[:priority]),include_blank:'All priorities' %></div>
+    <div><%= f.label :stage %><%= f.select :stage,options_for_select(LeadIntelligence::Lead::STATUSES.map { |stage| [stage.humanize,stage] },params[:stage]),include_blank:'All stages' %></div>
+    <% if @section == 'Pipeline' %>
+      <div><%= f.label :source %><%= f.text_field :source,value:params[:source],placeholder:'Exact source name' %></div>
+      <div><%= f.label :scored,'Score' %><%= f.select :scored,options_for_select([['80–100','high']],params[:scored]),include_blank:'Any score' %></div>
+    <% end %>
+    <%= f.submit 'Apply filters' %>
+  <% end %>
+  <% if @leads.empty? %><p class="empty">No leads match this view.</p><% else %>
+    <div class="scroll desktop-leads"><table><thead><tr><th>Lead</th><th>Business</th><th>Score</th><th>Stage</th><th>Follow-up</th></tr></thead><tbody>
+    <% @leads.each do |lead| %><tr>
+      <td><%= link_to lead.title.presence || lead.content.truncate(70),lead_intelligence_path(lead,business:lead.business) %><br><small><%= lead.source %></small></td>
+      <td><%= lead.business_record&.name %></td>
+      <td><span class="pill <%= lead.priority %>"><%= lead.score %> · <%= lead.priority %></span><% if lead.analysis_details['urgency'].present? %><br><small><%= lead.analysis_details['urgency'] %></small><% end %></td>
+      <td><%= lead.status.humanize %></td>
+      <td><%= lead.next_follow_up_at&.to_fs(:short) || '—' %></td>
+    </tr><% end %></tbody></table></div>
+    <ul class="mobile-leads">
+      <% @leads.each do |lead| %><li><article>
+        <div class="rowline"><small><%= lead.business_record&.name %></small><span class="pill <%= lead.priority %>"><%= lead.score %> · <%= lead.priority %></span></div>
+        <h3><%= link_to lead.title.presence || lead.content.truncate(70),lead_intelligence_path(lead,business:lead.business) %></h3>
+        <p><%= lead.source %> · <%= lead.status.humanize %></p>
+        <% if lead.next_follow_up_at %><p><%= lead.next_follow_up_at.past? ? 'Due' : 'Follow-up' %> · <%= lead.next_follow_up_at.to_fs(:short) %></p><% end %>
+      </article></li><% end %>
+    </ul>
+  <% end %>
+  <%= paginate @leads %>
+</section>

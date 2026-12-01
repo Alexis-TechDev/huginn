@@ -1,0 +1,91 @@
+body.dfs-tools {
+  padding-top:0; background:var(--canvas); color:var(--ink);
+  font:14px/1.55 var(--font-ui);
+}
+.dfs-tools #main { margin:0 auto 64px; }
+.dfs-tools #main-content { padding:0 12px; }
+.dfs-tools #main-content > .row { margin-inline:0; }
+.dfs-tools .form-group input[type=submit] { max-width:100%; white-space:normal; }
+.dfs-tools h1,.dfs-tools h2,.dfs-tools h3,.dfs-tools h4 {
+  color:var(--ink); font-family:var(--font-ui); font-weight:700; line-height:1.2; letter-spacing:-.025em;
+}
+.dfs-tools h1 { font-size:clamp(24px,3vw,36px); }
+.dfs-tools h2 { font-size:clamp(21px,3vw,30px); }
+.dfs-tools a { color:var(--link); }
+.dfs-tools .text-muted,.dfs-tools .help-block,.dfs-tools .control-label { color:var(--muted); }
+.dfs-tools :focus-visible { outline:3px solid var(--focus); outline-offset:2px; }
+.dfs-tools .dfs-skip {
+  position:fixed; top:6px; left:6px; transform:translateY(-180%); z-index:1100;
+  padding:8px; color:#142126; background:var(--lime);
+}
+.dfs-tools .dfs-skip:focus { transform:none; }
+
+.dfs-tool-nav.navbar-default { background:var(--dark); border-color:#385256; padding:6px 0; }
+.dfs-tool-nav .navbar-header { display:flex; align-items:center; min-height:50px; }
+.dfs-tool-nav.navbar-default .navbar-nav > li > a,
+.dfs-tool-nav.navbar-default .navbar-brand { color:#ecf4f3; }
+.dfs-tool-nav.navbar-default .navbar-brand:hover,
+.dfs-tool-nav.navbar-default .navbar-brand:focus { color:var(--lime); }
+.dfs-tool-nav.navbar-default .navbar-nav > li > a:hover,
+.dfs-tool-nav.navbar-default .navbar-nav > li > a:focus { background:#28504e; color:white; }
+.dfs-tool-nav.navbar-default .navbar-nav > .active > a,
+.dfs-tool-nav.navbar-default .navbar-nav > .open > a { background:var(--lime); color:#152129; border-radius:8px; }
+.dfs-tool-nav .dfs-tool-brand { display:flex; align-items:center; gap:8px; font-size:15px; font-weight:700; }
+.dfs-nav-theme { margin:0 2px; }
+.dfs-nav-theme .theme-toggle { color:#ecf4f3; background:#28504e; border-color:#577673; min-width:38px; min-height:38px; }
+.dfs-tool-nav .navbar-form .form-control { max-width:180px; }
+.dfs-tool-nav .navbar-nav > li > a { padding-inline:10px; }
+
+.dfs-tools :is(.well,.panel,.modal-content,.dropdown-menu,.popover,.list-group-item,.jumbotron) {
+  background:var(--paper); color:var(--ink); border:1px solid var(--line); border-radius:8px;
+}
+.dfs-tools :is(.well,.panel,.modal-content,.dropdown-menu) { box-shadow:var(--shadow); }
+.dfs-tools :is(.panel-heading,.panel-footer,.popover-title,.modal-header,.modal-footer,.list-group-item) { border-color:var(--line); }
+.dfs-tools .panel-heading,.dfs-tools .panel-footer,.dfs-tools .popover-title { background:var(--soft); color:var(--ink); }
+.dfs-tools .well { padding:clamp(14px,2vw,25px); }
+.dfs-tools .breadcrumb { background:var(--soft); border-radius:10px; }
+.dfs-tools .breadcrumb > .active { color:var(--muted); }
+.dfs-tools .page-header,.dfs-tools hr { border-color:var(--line); }
+.dfs-tools .table { background:var(--paper); color:var(--ink); }
+.dfs-tools .table :is(td,th) { border-color:var(--line); padding:10px 12px; vertical-align:middle; overflow-wrap:anywhere; }
+.dfs-tools .table > thead > tr > th { background:var(--soft); color:var(--muted); }
+.dfs-tools .table-striped > tbody > tr:nth-of-type(odd),.dfs-tools .table-hover > tbody > tr:hover { background:var(--soft); }
+.dfs-tools .table > tbody > tr > :is(.success,.info) { background:var(--soft-success); color:var(--ink); }
+.dfs-tools .table > tbody > tr > :is(.danger,.warning) { background:var(--soft-error); color:var(--alert-ink); }
+.dfs-tools :is(.form-control,.input-group-addon,.btn-default,.pagination > li > a,.pagination > li > span) {
+  background:var(--paper); color:var(--ink); border-color:var(--line);
+}
+.dfs-tools .form-control { border-radius:8px; box-shadow:none; }
+.dfs-tools .form-control::placeholder { color:var(--muted); }
+.dfs-tools .form-control:focus { border-color:var(--focus); }
+.dfs-tools .btn { border-radius:8px; font-weight:650; }
+.dfs-tools :is(.btn-primary,.pagination > .active > span,.pagination > .active > a) { background:var(--lime); border-color:var(--lime); color:#142126; }
+.dfs-tools .btn-default:hover,.dfs-tools .dropdown-menu > li > a:hover { background:var(--soft); }
+.dfs-tools .dropdown-menu > li > a,.dfs-tools .close { color:var(--ink); }
+.dfs-tools .dropdown-menu .divider { background:var(--line); }
+.dfs-tools .nav-tabs { border-color:var(--line); }
+.dfs-tools .nav-tabs > li.active > a,.dfs-tools .nav-tabs > li > a:hover { background:var(--paper); color:var(--ink); border-color:var(--line); }
+.dfs-tools :is(pre,code,kbd,samp) { font-family:var(--font-mono); overflow-wrap:anywhere; }
+.dfs-tools :is(pre,code) { background:var(--soft); color:var(--ink); border-color:var(--line); }
+.dfs-tools .alert-success,.dfs-tools .alert-info { background:var(--soft-success); color:var(--ink); border-color:var(--line); }
+.dfs-tools .alert-warning,.dfs-tools .alert-danger { background:var(--soft-error); color:var(--alert-ink); border-color:var(--line); }
+.dfs-tools :is(.select2-container .select2-choice,.select2-container .select2-choices,.select2-drop,.select2-search input) {
+  background:var(--paper); color:var(--ink); border-color:var(--line);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .dfs-tools :is(.btn,.theme-toggle,.nav a) { transition:background-color .18s,color .18s,border-color .18s; }
+  .dfs-tools #main-content { animation:tool-enter .25s ease-out; }
+}
+@keyframes tool-enter { from { opacity:.4; transform:translateY(5px); } to { opacity:1; transform:none; } }
+@media(max-width:767px) {
+  .dfs-tool-nav .navbar-header { padding:0 8px; }
+  .dfs-tool-nav .navbar-toggle { order:3; margin:0 0 0 6px; min-height:44px; }
+  .dfs-tool-nav .dfs-nav-theme { order:2; margin-left:auto; }
+  .dfs-tool-nav .dfs-tool-brand { padding:6px; }
+  .dfs-nav-theme .theme-toggle { min-width:44px; min-height:44px; }
+  .dfs-tool-nav.navbar-default .navbar-nav .open .dropdown-menu > li > a { color:#ecf4f3; }
+  .dfs-tool-nav.navbar-default .navbar-toggle .icon-bar { background:#ecf4f3; }
+  .dfs-tool-nav.navbar-default .navbar-toggle:hover,.dfs-tool-nav.navbar-default .navbar-toggle:focus { background:#28504e; }
+  .dfs-tools .table { display:block; max-width:100%; overflow-x:auto; }
+  .dfs-tools .form-group .btn { min-height:44px; }
+}

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title><%= dfs_title(@section) %> · DFS Lead Intelligence System</title>
+  <%= csrf_meta_tags %>
+  <%= render 'layouts/dfs_metadata' %>
+  <script src="/dfs-workspace.js" defer></script>
+</head>
+<body class="dfs-app">
+<a class="skip" href="#workspace">Skip to content</a>
+<div class="shell">
+  <aside class="sidebar">
+    <%= link_to root_path, class: 'brand' do %>
+      <%= dfs_logo(size: 38) %><span>DFS Lead Intelligence</span>
+    <% end %>
+    <p class="eyebrow">Command Centre</p>
+    <nav aria-label="Command Centre">
+      <% DfsInterfaceHelper::SECTIONS.each do |section, (label, icon)| %>
+        <%= link_to lead_intelligence_index_path(business: @business, section: section), aria: {current: ('page' if section == @section)} do %>
+          <span class="nav-icon" aria-hidden="true"><%= icon %></span><%= section == 'Pipeline' ? 'Pipeline' : label %>
+        <% end %>
+      <% end %>
+    </nav>
+    <div class="host">
+      <p class="eyebrow">Automation tools</p>
+      <nav aria-label="Automation tools"><%= render 'layouts/automation_links' %></nav>
+    </div>
+  </aside>
+  <main id="workspace" tabindex="-1">
+    <header class="topbar">
+      <div><b>Command Centre</b> <small>/ <%= dfs_title(@section) %></small></div>
+      <div class="identity">
+        <%= render 'layouts/theme_switch' %>
+        <%= link_to edit_user_registration_path, class: 'account' do %>
+          <span class="avatar"><%= current_user.username.first.upcase %></span><%= current_user.username %>
+        <% end %>
+      </div>
+    </header>
+    <div class="canvas">
+      <% context = {section: @section, view: ('board' if @board)}.compact %>
+      <nav class="tabs" aria-label="Business pipelines">
+        <%= link_to 'All businesses', lead_intelligence_index_path(context), aria: {current: ('page' unless @business)} %>
+        <% @businesses.each do |business| %>
+          <%= link_to business.name, lead_intelligence_index_path(context.merge(business: business.key)), aria: {current: ('page' if business.key == @business)} %>
+        <% end %>
+      </nav>
+      <% flash.each do |type, message| %>
+        <div class="flash <%= type %>" role="<%= type == 'alert' ? 'alert' : 'status' %>">
+          <span><%= message %></span><button type="button" data-dismiss-flash hidden aria-label="Dismiss message">×</button>
+        </div>
+      <% end %>
+      <%= yield %>
+    </div>
+  </main>
+</div>
+</body>
+</html>

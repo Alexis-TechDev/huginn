@@ -1,0 +1,29 @@
+:root {
+  color-scheme: light;
+  --font-ui: Inter, "Segoe UI", sans-serif;
+  --font-mono: "Cascadia Code", Consolas, monospace;
+  --canvas: #f5f7fa; --paper: #fff; --soft: #f5f8f8; --track: #e8efef;
+  --ink: #172936; --muted: #526772; --line: #d9e3e6; --control-line: #cad9dc;
+  --dark: #112d32; --lime: #aee8bc; --link: #086a68; --focus: #b17512;
+  --soft-success: #e4f3eb; --success-line: #bbdbca; --soft-error: #ffe0d7; --alert-ink: #8f3427; --plot: #39877a;
+  --shadow: 0 2px 6px #112d320b;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --canvas: #142328; --paper: #1c3035; --soft: #263d41; --track: #344a4d;
+  --ink: #edf4f2; --muted: #bbcfcd; --line: #3a5355; --control-line: #597070;
+  --link: #a2e1cc; --focus: #f1c16b; --plot: #78baa9;
+  --soft-success: #23463e; --success-line: #3a6053; --soft-error: #472e34; --alert-ink: #ffd0c9;
+}
+.dfs-logo { display:block; object-fit:contain; flex:none; }
+.theme-toggle[hidden] { display:none!important; }
+.theme-toggle {
+  display:inline-grid; place-items:center; min-width:44px; min-height:44px;
+  padding:0; border:1px solid var(--line); border-radius:50%; background:var(--soft); color:var(--ink);
+}
+.theme-toggle span { grid-area:1/1; font-size:22px; line-height:1; }
+.theme-sun, [data-theme=dark] .theme-moon { opacity:0; transform:rotate(-35deg) scale(.65); }
+.theme-moon, [data-theme=dark] .theme-sun { opacity:1; transform:rotate(0) scale(1); }
+@media(prefers-reduced-motion:no-preference) {
+  .theme-toggle span { transition:opacity .18s,transform .18s; }
+}

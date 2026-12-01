@@ -1,0 +1,6 @@
+<%= link_to 'Agents', agents_path %>
+<%= link_to 'Scenarios', scenarios_path %>
+<%= link_to 'Events', events_path %>
+<%= link_to 'Credentials', user_credentials_path %>
+<%= link_to 'Services', services_path %>
+<%= link_to 'Administration', admin_users_path if current_user.admin? %>

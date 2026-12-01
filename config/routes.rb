@@ -1,4 +1,19 @@
 Rails.application.routes.draw do
+  post 'lead_inbound/:business/email', to: 'lead_inbound_emails#create'
+  resources :lead_intelligence, only: [:index, :show, :create, :update] do
+    collection do
+      post :ingest
+      post :integration
+      post :scan
+      get :export
+    end
+    member do
+      post :analyze
+      post :outreach
+      post :notify_lead
+    end
+  end
+
   resources :agents do
     member do
       post :run
@@ -112,5 +127,5 @@ Rails.application.routes.draw do
   end
 
   get "/about" => "home#about"
-  root :to => "home#index"
+  root 'lead_intelligence#index'
 end

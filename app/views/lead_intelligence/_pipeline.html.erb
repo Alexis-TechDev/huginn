@@ -1,0 +1,52 @@
+<% query = request.query_parameters.slice('business','q','priority','stage','source','min_score','from','through','page','scored').merge('view' => 'board') %>
+<section class="panel pipeline-controls" aria-label="Pipeline filters">
+  <div class="rowline"><p class="muted"><%= pluralize(@leads.total_count,'matching lead') %></p><%= link_to 'List view',lead_intelligence_index_path(query.merge('section'=>'Pipeline','view'=>'list')),class:'btn' %></div>
+  <%= form_with url:lead_intelligence_index_path,method: :get,local:true,class:'filters' do |f| %>
+    <%= hidden_field_tag :section,'Pipeline' %><%= hidden_field_tag :view,'board' %><%= hidden_field_tag :business,@business %>
+    <div><%= f.label :q,'Search leads' %><%= f.search_field :q,value:params[:q],placeholder:'Title, request or source' %></div>
+    <div><%= f.label :stage %><%= f.select :stage,options_for_select(LeadIntelligence::Lead::PIPELINE.map { |key,(label,_)| [label,key] },params[:stage]),include_blank:'All stages' %></div>
+    <details class="pipeline-advanced" <%= 'open' if query.slice('priority','source','min_score','from','through').values.any?(&:present?) %>>
+    <summary>More filters</summary><div class="filters">
+    <div><%= f.label :priority %><%= f.select :priority,options_for_select(%w[hot warm cold irrelevant],params[:priority]),include_blank:'All priorities' %></div>
+    <div><%= f.label :source %><%= f.text_field :source,value:params[:source],placeholder:'Exact source name' %></div>
+    <div><%= f.label :min_score,'Minimum score' %><%= f.number_field :min_score,value:params[:min_score],min:0,max:100 %></div>
+    <div><%= f.label :from,'Received from' %><%= f.date_field :from,value:params[:from] %></div>
+    <div><%= f.label :through,'Received through' %><%= f.date_field :through,value:params[:through] %></div>
+    </div></details>
+    <%= f.submit 'Apply filters' %>
+    <% if query.except('business','page','view').values.any?(&:present?) %><%= link_to 'Clear filters',lead_intelligence_index_path(business:@business,section:'Pipeline',view:'board') %><% end %>
+  <% end %>
+</section>
+<% if @leads.empty? %><p class="empty">No leads match this view.</p><% end %>
+<p class="board-feedback" data-board-feedback role="status" hidden></p>
+<div class="pipeline-layout <%= 'has-selection' if @selected_lead %>">
+  <div class="board-content">
+    <div class="board-scroll" tabindex="0" role="region" aria-label="Sales pipeline board">
+      <% lanes = LeadIntelligence::Lead::PIPELINE %>
+      <% lanes = lanes.slice(params[:stage]) if lanes.key?(params[:stage]) %>
+      <% lanes.each do |key,(label,statuses)| %>
+        <section class="pipeline-lane" data-drop-stage="<%= key %>" aria-labelledby="lane-<%= key %>">
+          <div class="lane-heading"><h2 id="lane-<%= key %>"><%= label %></h2><span class="pill"><%= statuses.sum { |status| @board_counts.fetch(status,0) } %></span></div>
+          <% cards = @leads.select { |lead| statuses.include?(lead.status) } %>
+          <% if cards.empty? %><p class="lane-empty">No leads on this page</p><% end %>
+          <% cards.each do |lead| %>
+            <article class="pipeline-card <%= 'is-current' if @selected_lead&.id == lead.id %>" data-lead-update="<%= lead_intelligence_path(lead,business:lead.business) %>">
+              <div class="rowline"><div class="card-business"><%= lead.business_record&.name %></div><span class="pill <%= lead.priority %>"><%= lead.priority.humanize %></span></div>
+              <h3><%= link_to lead.title.presence || lead.content.truncate(85),lead_intelligence_index_path(query.merge(section:'Pipeline',lead_id:lead.id)),aria:{current:('true' if @selected_lead&.id == lead.id)} %></h3>
+              <div class="card-meta"><span>Intent <strong><%= lead.score %>/100</strong></span><time datetime="<%= lead.created_at.iso8601 %>"><%= lead.created_at.to_fs(:short) %></time></div>
+              <p class="card-source"><%= link_to lead.source, lead.source_url, target: "_blank", rel: "noopener noreferrer" %></p>
+            </article>
+          <% end %>
+        </section>
+      <% end %>
+    </div>
+    <%= paginate @leads, params:{lead_id:nil,view:'board'} %>
+  </div>
+  <% if @selected_lead %>
+    <aside class="lead-inspector" aria-label="Lead intelligence">
+      <div class="rowline inspector-nav"><strong>Lead intelligence</strong><%= link_to 'Close details',lead_intelligence_index_path(query.merge(section:'Pipeline')),class:'btn' %></div>
+      <%= link_to 'Conversation and handoff', lead_intelligence_path(@selected_lead, business:@selected_lead.business, anchor:'conversation') %>
+      <%= render 'lead_detail',lead:@selected_lead,in_board:true %>
+    </aside>
+  <% end %>
+</div>
