@@ -31,3 +31,9 @@ Architectural review should decide whether to build durable tenant mappings, a r
 Implemented business-scoped connections and capability health, durable lead mappings, signed HTTP intake, encrypted event evidence, deduplication, quarantine, retry scheduling metadata, reconciliation and actor-attributed audits. Authorization uses existing business memberships and Huginn credential references. Connections begin disabled.
 
 Sixteen targeted assertions passed, including simultaneous duplicates and recovery in a second process. All ten existing DFS Docker regression scripts passed with isolated transports. The final migration was exercised on disposable databases only. Production onboarding, automatic retry dispatch and mailbox integration await separate review. [Phase 3A implementation and verification report](PHASE_3A_INFRASTRUCTURE_REPORT.md).
+
+## Phase 3B · Sellbird service isolation
+
+Prepared a standalone Linux amd64 Sellbird v0.5.0 draft-storage profile at upstream revision `8c743f1c475f61f7b2c04e50501cf6938a126ed6`. Two uncached builds matched. Both synthetic business workspaces passed startup, credential isolation, pending-only proposal, send denial, network containment, restart and shutdown checks. The supporting Rails suites passed 18 Phase 2 checks and 16 Phase 3A checks. The test containers and synthetic volumes were removed.
+
+Rails retains authority for customer records and communication decisions. The standalone profile has no connection to Rails, provider mailboxes or external networks. Distribution obligations, operational key custody and customer-data readiness require separate review. [Phase 3B report and build instructions](PHASE_3B_SELLBIRD_ISOLATION_REPORT.md).
