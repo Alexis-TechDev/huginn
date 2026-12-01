@@ -17,3 +17,11 @@
 Recovered the original Rails/Huginn customizations onto the V2 branch. An encrypted PostgreSQL 18.7 dump restored independently. All 20 public tables matched the snapshot and all 82 migrations were present. The original stack remained stopped. Read the [recovery report](PHASE_1B_RECOVERY_REPORT.md) for checksums, operator steps, file classifications, commit references and outstanding release gates.
 
 All ten isolated Docker checks passed using controlled transports. Targeted Rails specs passed 294 examples. A synthetic account passed browser sign-in, workspace switch and navigation checks. The authority remains Rails and PostgreSQL with Huginn and local Ollama. Sellbird evaluation, paid providers, deployment and frontend redesign await separate review.
+
+## 2026-12-01 · Phase 2 Sellbird evaluation
+
+Evaluated upstream Sellbird v0.5.0 at `8c743f1c475f61f7b2c04e50501cf6938a126ed6` against the reviewed DFS baseline `77e303f9`. The draft-only adapter runs in the test harness. Rails owns conversation history, approval, suppression and takeover. Huginn remains responsible for discovery and schedules.
+
+The stdio server advertised 56 tools. Its two selected upstream suites passed 55 tests. The Rails adapter passed 18 checks on synthetic records. The ten existing Docker regressions and 294 targeted Rails examples also passed. No live mailbox, model or delivery provider was connected for the evaluation.
+
+Architectural review should decide whether to build durable tenant mappings, a read-only mailbox reconciler and a credential-isolated per-business draft service. Native Sellbird sending can operate independently of Rails. Approve a deployment and licensing design before granting access to customer data. [Phase 2 evaluation, test evidence and release gates](PHASE_2_SELLBIRD_EVALUATION.md).
