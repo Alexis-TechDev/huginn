@@ -420,13 +420,15 @@ module Agents
       log "Fetching #{uri}"
       response = faraday.get(uri)
 
-      raise "Failed: #{response.inspect}" unless consider_response_successful?(response)
+      raise "HTTP #{response.status}" unless consider_response_successful?(response)
 
       interpolation_context.stack {
         interpolation_context['_url_'] = uri.to_s
         interpolation_context['_response_'] = ResponseDrop.new(response)
         handle_data(response.body, response.env[:url], existing_payload)
       }
+    rescue Faraday::Error => e
+      error "Network error when fetching URL: #{e.class.name}"
     rescue StandardError => e
       error "Error when fetching url: #{e.message}\n#{e.backtrace.join("\n")}"
     end

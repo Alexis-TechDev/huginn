@@ -160,18 +160,23 @@ module Agents
 
     def check_urls(urls)
       new_events = []
+      fetch_errors = []
       max_events = (interpolated['max_events_per_run'].presence || 0).to_i
 
       urls.each do |url|
+        origin = URI.parse(url.to_s)
+        origin = "#{origin.scheme}://#{origin.host}"
         response = faraday.get(url)
         if response.success?
           feed = Feedjira.parse(preprocessed_body(response))
           new_events.concat feed_to_events(feed)
         else
-          error "Failed to fetch #{url}: #{response.inspect}"
+          fetch_errors << "HTTP #{response.status}"
+          error "Failed to fetch #{origin}: HTTP #{response.status}"
         end
       rescue StandardError => e
-        error "Failed to fetch #{url} with message '#{e.message}': #{e.backtrace}"
+        fetch_errors << e.class.name
+        error "Failed to fetch #{origin || 'RSS feed'} (#{e.class.name})"
       end
 
       events = sort_events(new_events).select.with_index { |event, index|
@@ -179,6 +184,9 @@ module Agents
           !(max_events && max_events > 0 && index >= max_events)
       }
       create_events(events)
+      memory['counts'] = {'scanned'=>new_events.size,'emitted'=>events.size}
+      memory['error'] = fetch_errors.presence&.join(', ')
+      memory['last_success'] = Time.current.iso8601 if fetch_errors.empty?
       log "Fetched #{urls.to_sentence} and created #{events.size} event(s)."
     end
 

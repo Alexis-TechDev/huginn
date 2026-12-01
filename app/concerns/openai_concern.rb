@@ -31,7 +31,7 @@ module OpenaiConcern
 
     response.body
   rescue Faraday::TimeoutError => e
-    error("OpenAI API request timed out after #{openai_timeout}s: #{e.message}. Increase `request_timeout` for large inputs.")
+    error("OpenAI API request timed out after #{openai_timeout}s. Increase `request_timeout` for large inputs.")
     nil
   end
 
@@ -53,7 +53,7 @@ module OpenaiConcern
 
     response.body
   rescue Faraday::TimeoutError => e
-    error("OpenAI API multipart request timed out after #{openai_timeout}s: #{e.message}. Increase `request_timeout` for large files.")
+    error("OpenAI API multipart request timed out after #{openai_timeout}s. Increase `request_timeout` for large files.")
     nil
   end
 
@@ -69,7 +69,7 @@ module OpenaiConcern
 
     response
   rescue Faraday::TimeoutError => e
-    error("OpenAI API request timed out after #{openai_timeout}s: #{e.message}. Increase `request_timeout`.")
+    error("OpenAI API request timed out after #{openai_timeout}s. Increase `request_timeout`.")
     nil
   end
 
@@ -108,6 +108,7 @@ module OpenaiConcern
 
   def openai_headers(url)
     headers = {}
+    return headers if options['keyless_ollama'].to_s == 'true'
     if (key = interpolated['api_key'].presence || instance_openai_api_key(url))
       headers['Authorization'] = "Bearer #{key}"
     end
@@ -174,7 +175,8 @@ module OpenaiConcern
   public
 
   def validate_openai_options!
-    unless options['api_key'].present? || ENV['OPENAI_API_KEY'].present?
+    unless options['api_key'].present? || ENV['OPENAI_API_KEY'].present? ||
+        (is_a?(Agents::OpenaiLlmAgent) && options['keyless_ollama'].to_s == 'true' && options['base_url'].present?)
       errors.add(:base, "api_key is required (set in agent options or via the OPENAI_API_KEY environment variable)")
     end
 
@@ -232,16 +234,7 @@ module OpenaiConcern
   def handle_openai_error(response)
     return false if response.success?
 
-    body = response.body
-
-    if body.is_a?(Hash) && body['error']
-      err = body['error']
-      error_msg = err.is_a?(Hash) ? (err['message'] || err.to_s) : err.to_s
-      error("OpenAI API error (HTTP #{response.status}): #{error_msg}")
-    else
-      error("OpenAI API error (HTTP #{response.status}): #{body.to_s.truncate(500)}")
-    end
-
+    error("OpenAI API error (HTTP #{response.status})")
     true
   end
 end

@@ -76,6 +76,9 @@ module Agents
 
     def validate_options
       validate_openai_options!
+      unless options.fetch('lead_retry_limit', 0).to_s.match?(/\A[0-2]\z/)
+        errors.add(:base, 'lead_retry_limit must be 0, 1 or 2')
+      end
 
       errors.add(:base, "model is required") unless options['model'].present?
       errors.add(:base, "user_message is required") unless options['user_message'].present?
@@ -102,11 +105,26 @@ module Agents
       perform_completion
     end
 
+    def chat_completion(messages: nil, response_schema: nil)
+      body = build_request_body
+      body['messages'] = messages if messages
+      if response_schema
+        body['response_format'] = {type: 'json_schema', json_schema: {name: 'lead_analysis', schema: response_schema, strict: true}}
+      end
+      if options['lead_structured_ollama'].to_s == 'true'
+        response = Agent.with_advisory_lock('dfs_ollama_inference', timeout_seconds: 0) do
+          openai_request(:post, 'chat/completions', body)
+        end
+        log 'Local Ollama busy. Using local rules for lead analysis.' if response == false
+        return response || nil
+      end
+      openai_request(:post, 'chat/completions', body)
+    end
+
     private
 
     def perform_completion(event = nil)
-      body = build_request_body
-      response = openai_request(:post, 'chat/completions', body)
+      response = chat_completion
       return unless response
 
       choice = response.dig('choices', 0)
