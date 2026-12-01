@@ -1,2 +1,9 @@
-# Proposed logical schema
+# Database foundation and proposed extensions
+
+The authoritative store is the existing PostgreSQL database. The rehearsal used PostgreSQL 18.7, with 82 applied migration versions and 20 public tables. Retain IDs, business keys, memberships, foreign keys, agent memory, event links, deduplication fingerprints, approval state and delivery receipts. Keep Devise and Huginn credential references. The current user credential model reads its value directly from the database, so database copies require secret-level protection.
+
+Seven DFS migrations are listed in the [recovery report](PHASE_1B_RECOVERY_REPORT.md). The existing business tables and application authorization govern the recovered system. Workspace-wide RLS, a vector extension, a new authentication service and the following logical schema are design candidates. Each requires additive mapping and isolation tests before any data change. Keep this database in place during frontend work.
+
+## Future logical schema
+
 workspaces, users, memberships, roles, integrations (secret references), agents, agent_versions, agent_permissions, leads, lead_sources, companies, contacts, consent_events, suppression_entries, campaigns, campaign_members, conversations, messages, attachments, approvals, appointments, jobs, job_runs, audit_events, usage_events, documents, document_versions, document_chunks (embedding), playbooks, assessments, assessment_runs, simulations, feedback. All business records carry workspace_id; enforce RLS and server authorization, scoped foreign keys, unique provider event/message IDs, lead dedup keys, timestamps and retention. Append-only consent/audit events; transactional outbox for sends, unique idempotency keys and atomic takeover. Version migrations, backup/restore and test cross-tenant denial. Exact SQL and embedding dimensions pending audit/model selection.

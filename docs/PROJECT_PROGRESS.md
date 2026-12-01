@@ -11,3 +11,9 @@
 - Offline Ruby syntax baseline passed on 541 original and 489 V2 files. Full Rails, Docker integration and browser suites were not run against a database during this audit. Historical integration results and their limitations are recorded in the report.
 - Inspected development connector capabilities and named plugin permission settings. Production grants, costs and entitlements require provider-specific review.
 - Next decision: approve an isolated recovery/parity rehearsal and Phase 2 Sellbird evaluation. Keep the original installation authoritative. No implementation or deployment started.
+
+## 2026-12-01 · Phase 1B recovery review
+
+Recovered the original Rails/Huginn customizations onto the V2 branch. An encrypted PostgreSQL 18.7 dump restored independently. All 20 public tables matched the snapshot and all 82 migrations were present. The original stack remained stopped. Read the [recovery report](PHASE_1B_RECOVERY_REPORT.md) for checksums, operator steps, file classifications, commit references and outstanding release gates.
+
+All ten isolated Docker checks passed using controlled transports. Targeted Rails specs passed 294 examples. A synthetic account passed browser sign-in, workspace switch and navigation checks. The authority remains Rails and PostgreSQL with Huginn and local Ollama. Sellbird evaluation, paid providers, deployment and frontend redesign await separate review.

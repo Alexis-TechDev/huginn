@@ -1,2 +1,11 @@
-# Roadmap
-1 Audit existing remote and original local installation; inventory customizations, backups, tests and migration plan. 2 Evaluate Sellbird in sandbox, license and capabilities. 3 Establish workspace/auth/database and adapter contracts. 4 Responsive dashboard and CRM. 5 Integrations and discovery. 6 AI workforce and training/RAG/simulations. 7 Unified communications and Sellbird campaigns, approvals and appointments. 8 Security, end-to-end tests and recovery. 9 Approved production deployment, monitoring and backups. Each phase requires evidence, blockers and owner review before risky changes. No production credentials or outreach until authorized.
+# Development roadmap
+
+1. **Audit and recover.** The [Phase 1 audit](PHASE_1_EXISTING_SYSTEM_AUDIT.md) and [Phase 1B rehearsal](PHASE_1B_RECOVERY_REPORT.md) establish the Rails/Huginn and PostgreSQL baseline. Owner review is the next gate.
+2. **Evaluate Sellbird separately after review.** Pin its version, check license and supported APIs, then exercise sandbox contracts with synthetic tenants and mock delivery.
+3. **Extend workspace and adapter contracts.** Retain Rails authorization and PostgreSQL. Evaluate Node.js only against a measured orchestration need.
+4. **Frontend compatibility and CRM.** Evaluate React, TypeScript and Tailwind alongside the recovered UI. Verify accessibility, both business pipelines and upstream Huginn navigation before replacement.
+5. **Discovery and integrations.** Verify source rights, per-workspace capabilities, costs, retries and deduplication.
+6. **AI workforce, Academy and RAG.** Preserve Ollama. Gate optional paid providers, document access, retrieval and agent certification independently.
+7. **Communications and campaigns.** Reconcile external IDs, consent, approvals and human takeover before granting send authority.
+8. **Security and resilience.** Exercise cross-tenant denial, abuse handling, recovery, stop controls and end-to-end tests.
+9. **Owner-approved production release.** Agree monitoring, restore targets, rollback and operating costs before deployment.
