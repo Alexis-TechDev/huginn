@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>TEST FIXTURE ONLY — Lead Discovery</title>
+    <link>https://sample.example.test/</link>
+    <description>Synthetic posts for automated testing. These are not prospects.</description>
+    <item><guid isPermaLink="false">website</guid><link>https://sample.example.test/website?utm_source=rss#request</link><title>I need a website this week</title><description><![CDATA[<p>I need a website for my business this week.</p><script>ignore me</script>]]></description><pubDate>Sat, 21 Nov 2026 10:00:00 GMT</pubDate></item>
+    <item><guid isPermaLink="false">software</guid><link>https://sample.example.test/software</link><title>We need a custom app</title></item>
+    <item><guid isPermaLink="false">training</guid><link>https://sample.example.test/training</link><title>I want to learn full-stack web development</title></item>
+    <item><guid isPermaLink="false">land</guid><link>https://sample.example.test/land</link><title>I am looking to buy land in Port Harcourt</title></item>
+    <item><guid isPermaLink="false">property</guid><link>https://sample.example.test/property</link><title>Can anyone recommend a real estate agent?</title></item>
+    <item><guid isPermaLink="false">investment</guid><link>https://sample.example.test/investment</link><title>I am considering investing in Nigerian real estate</title></item>
+    <item><guid isPermaLink="false">offer</guid><link>https://sample.example.test/offer</link><title>Land for sale in Lagos</title></item>
+  </channel>
+</rss>

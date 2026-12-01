@@ -1,0 +1,78 @@
+name: dfs-intelligence-v2-local
+
+x-huginn: &huginn
+  image: dfs-intelligence-v2-local
+  build:
+    context: ../..
+    dockerfile: docker/single-process/Dockerfile
+  environment:
+    LEAD_CRM_URL: "${LEAD_CRM_URL:-http://localhost:3000}"
+    LEAD_TELEGRAM_BOT_TOKEN: "${LEAD_TELEGRAM_BOT_TOKEN:-}"
+    LEAD_TELEGRAM_CHAT_ID: "${LEAD_TELEGRAM_CHAT_ID:-}"
+    LEAD_ALERT_EMAIL_DEVFORGE: "${LEAD_ALERT_EMAIL_DEVFORGE:-}"
+    LEAD_ALERT_EMAIL_PROPERTIES: "${LEAD_ALERT_EMAIL_PROPERTIES:-}"
+    LEAD_TELEGRAM_CHAT_ID_DEVFORGE: "${LEAD_TELEGRAM_CHAT_ID_DEVFORGE:-}"
+    LEAD_TELEGRAM_CHAT_ID_PROPERTIES: "${LEAD_TELEGRAM_CHAT_ID_PROPERTIES:-}"
+    LEAD_ALERT_EMAIL: "${LEAD_ALERT_EMAIL:-}"
+    LEAD_OUTREACH_EMAIL_ENABLED_DEVFORGE: "${LEAD_OUTREACH_EMAIL_ENABLED_DEVFORGE:-false}"
+    LEAD_OUTREACH_EMAIL_ENABLED_PROPERTIES: "${LEAD_OUTREACH_EMAIL_ENABLED_PROPERTIES:-false}"
+    LEAD_INBOUND_ADDRESS_DEVFORGE: "${LEAD_INBOUND_ADDRESS_DEVFORGE:-}"
+    LEAD_INBOUND_EMAIL_SECRET_DEVFORGE: "${LEAD_INBOUND_EMAIL_SECRET_DEVFORGE:-}"
+    LEAD_INBOUND_ADDRESS_PROPERTIES: "${LEAD_INBOUND_ADDRESS_PROPERTIES:-}"
+    LEAD_INBOUND_EMAIL_SECRET_PROPERTIES: "${LEAD_INBOUND_EMAIL_SECRET_PROPERTIES:-}"
+    LEAD_OUTREACH_INTERVAL_HOURS: "${LEAD_OUTREACH_INTERVAL_HOURS:-48}"
+    EMAIL_FROM_ADDRESS: "${EMAIL_FROM_ADDRESS:-}"
+    SMTP_SERVER: "${SMTP_SERVER:-}"
+    SMTP_PORT: "${SMTP_PORT:-587}"
+    SMTP_AUTHENTICATION: "${SMTP_AUTHENTICATION:-plain}"
+    SMTP_USER_NAME: "${SMTP_USER_NAME:-}"
+    SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+    SMTP_SSL: "${SMTP_SSL:-false}"
+    SMTP_ENABLE_STARTTLS_AUTO: "${SMTP_ENABLE_STARTTLS_AUTO:-true}"
+    SMTP_READ_TIMEOUT: "${SMTP_READ_TIMEOUT:-15}"
+    SMTP_OPEN_TIMEOUT: "${SMTP_OPEN_TIMEOUT:-5}"
+    OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+    DATABASE_ADAPTER: postgresql
+    DATABASE_HOST: postgres
+    HUGINN_DATABASE_USERNAME: huginn
+    HUGINN_DATABASE_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}
+    HUGINN_DATABASE_NAME: huginn
+    APP_SECRET_TOKEN: ${LOCAL_APP_SECRET:?Set LOCAL_APP_SECRET}
+    HUGINN_SEED_PASSWORD: ${LOCAL_ADMIN_PASSWORD:?Set LOCAL_ADMIN_PASSWORD}
+    HUGINN_DOMAIN: localhost:3000
+    HUGINN_FORCE_SSL: "false"
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: huginn
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:?Set LOCAL_POSTGRES_PASSWORD}
+      POSTGRES_DB: huginn
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "huginn", "-d", "huginn"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  web:
+    <<: *huginn
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  worker:
+    <<: *huginn
+    command: ["/scripts/init", "bin/threaded.rb"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      web:
+        condition: service_started
+
+volumes:
+  postgres-data:
