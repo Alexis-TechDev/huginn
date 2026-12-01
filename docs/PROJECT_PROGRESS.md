@@ -25,3 +25,9 @@ Evaluated upstream Sellbird v0.5.0 at `8c743f1c475f61f7b2c04e50501cf6938a126ed6`
 The stdio server advertised 56 tools. Its two selected upstream suites passed 55 tests. The Rails adapter passed 18 checks on synthetic records. The ten existing Docker regressions and 294 targeted Rails examples also passed. No live mailbox, model or delivery provider was connected for the evaluation.
 
 Architectural review should decide whether to build durable tenant mappings, a read-only mailbox reconciler and a credential-isolated per-business draft service. Native Sellbird sending can operate independently of Rails. Approve a deployment and licensing design before granting access to customer data. [Phase 2 evaluation, test evidence and release gates](PHASE_2_SELLBIRD_EVALUATION.md).
+
+## Phase 3A · Central integration infrastructure
+
+Implemented business-scoped connections and capability health, durable lead mappings, signed HTTP intake, encrypted event evidence, deduplication, quarantine, retry scheduling metadata, reconciliation and actor-attributed audits. Authorization uses existing business memberships and Huginn credential references. Connections begin disabled.
+
+Sixteen targeted assertions passed, including simultaneous duplicates and recovery in a second process. All ten existing DFS Docker regression scripts passed with isolated transports. The final migration was exercised on disposable databases only. Production onboarding, automatic retry dispatch and mailbox integration await separate review. [Phase 3A implementation and verification report](PHASE_3A_INFRASTRUCTURE_REPORT.md).

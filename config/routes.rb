@@ -1,4 +1,6 @@
 Rails.application.routes.draw do
+  post 'integration_hooks/:public_id', to: ->(env) { LeadIntelligence::IntegrationWebhook.call(env) },
+    constraints: { public_id: /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/ }
   post 'lead_inbound/:business/email', to: 'lead_inbound_emails#create'
   resources :lead_intelligence, only: [:index, :show, :create, :update] do
     collection do

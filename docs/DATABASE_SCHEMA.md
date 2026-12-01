@@ -4,6 +4,20 @@ The authoritative store is the existing PostgreSQL database. The rehearsal used 
 
 Seven DFS migrations are listed in the [recovery report](PHASE_1B_RECOVERY_REPORT.md). The existing business tables and application authorization govern the recovered system. Workspace-wide RLS, a vector extension, a new authentication service and the following logical schema are design candidates. Each requires additive mapping and isolation tests before any data change. Keep this database in place during frontend work.
 
+## Phase 3A integration infrastructure
+
+Migration `20261201000000` adds five PostgreSQL tables. Existing business keys, memberships and leads remain authoritative.
+
+| Table | Ownership and invariants |
+|---|---|
+| `integration_connections` | Business key FK. Unique public UUID identifies the receiving connection. A unique FK references an existing Huginn credential. Disabled at registration. The registering business manager must own the credential. |
+| `integration_capabilities` | One row per connection and capability. The implemented capability is `observe_events`. Health and last check describe local processing, independent of remote provider availability. |
+| `integration_mappings` | One-to-one association between a remote person and a Rails lead per connection. Composite FKs on connection/business and lead/business prevent cross-tenant links even for direct SQL inserts. |
+| `integration_events` | Unique connection and delivery ID, SHA-256 digest of exact wire bytes, encrypted original payload, normalized event/person IDs, processing status, attempts, next retry, reason and completion time. Status and nonnegative attempts have database checks. |
+| `integration_audits` | Audit rows reference a connection and optionally the existing actor. They record operations and external IDs without message contents or signing secrets. The application treats persisted audit rows as read-only. |
+
+The inbox, capabilities and audit rows derive tenant identity through the connection FK. Rails serializes service transitions with a connection-row lock. AES-256-GCM evidence encryption uses a purpose-derived Rails key and binds ciphertext to its connection UUID and delivery ID. Recovery requires the same Rails signing-key material. Credential rotation, retention and historical decryption require an operational plan before live onboarding. [Phase 3A contracts and verification](PHASE_3A_INFRASTRUCTURE_REPORT.md).
+
 ## Future logical schema
 
 workspaces, users, memberships, roles, integrations (secret references), agents, agent_versions, agent_permissions, leads, lead_sources, companies, contacts, consent_events, suppression_entries, campaigns, campaign_members, conversations, messages, attachments, approvals, appointments, jobs, job_runs, audit_events, usage_events, documents, document_versions, document_chunks (embedding), playbooks, assessments, assessment_runs, simulations, feedback. All business records carry workspace_id; enforce RLS and server authorization, scoped foreign keys, unique provider event/message IDs, lead dedup keys, timestamps and retention. Append-only consent/audit events; transactional outbox for sends, unique idempotency keys and atomic takeover. Version migrations, backup/restore and test cross-tenant denial. Exact SQL and embedding dimensions pending audit/model selection.
