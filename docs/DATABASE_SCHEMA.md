@@ -1,5 +1,18 @@
 # Database foundation and proposed extensions
 
+## Phase 3D AI policy and usage tables
+
+Migration 20261202000001 adds four tables, tested only in dfs1b_checks:
+
+| Table | Scope and constraints |
+|---|---|
+| ai_business_policies | Unique business key FK; provider/model allowlists; nonnegative monthly logical-request and micro-USD budgets. |
+| ai_model_profiles | Policy FK; unique policy/name; ranked provider/model/task configuration; disabled by default; bounded output tokens; existing credential/agent FKs only. |
+| ai_generation_requests | Policy FK; unique policy/key; input digest; constrained reserved/succeeded/failed/denied status; conservative estimated cost reservation; encrypted result and response token counts. |
+| ai_provider_audits | Policy and actor FKs; action/provider/model metadata without private content; application-read-only persisted records. |
+
+Tenant scope derives from the policy FK and existing business-manager authorization. A policy-row lock serializes quota reservation. A stable key is never retried automatically, including after failure or crash; estimates remain reserved until the UTC month boundary excludes them. Operational reconciliation and retention are not automated. Encryption depends on existing Rails key material; backup/key custody requirements remain unchanged. See [Phase 3D report](PHASE_3D_AI_PROVIDER_REPORT.md).
+
 The authoritative store is the existing PostgreSQL database. The rehearsal used PostgreSQL 18.7, with 82 applied migration versions and 20 public tables. Retain IDs, business keys, memberships, foreign keys, agent memory, event links, deduplication fingerprints, approval state and delivery receipts. Keep Devise and Huginn credential references. The current user credential model reads its value directly from the database, so database copies require secret-level protection.
 
 Seven DFS migrations are listed in the [recovery report](PHASE_1B_RECOVERY_REPORT.md). The existing business tables and application authorization govern the recovered system. Workspace-wide RLS, a vector extension, a new authentication service and the following logical schema are design candidates. Each requires additive mapping and isolation tests before any data change. Keep this database in place during frontend work.

@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 3D · AI provider management
+
+2026-12-02: Added business-scoped model profiles, provider/model/task permissions, durable replay-safe request reservations, monthly request/budget controls, encrypted results and provider audits. Ollama reuses the existing local agent; OpenAI and Anthropic remain mock-only and cannot make paid requests. Existing discovery behavior remains unchanged. Eight focused assertion groups and the relevant Ollama, live-operations and outreach regressions passed in isolated Docker with synthetic inputs and intercepted transports. No operational database migration, live API, UI change or Phase 3E work occurred. Review [implementation evidence and limitations](PHASE_3D_AI_PROVIDER_REPORT.md) before adoption.
+
 ## Phase 3C · Read-only email ingestion
 
 Implemented fixture-only provider-neutral reads, persistent mailbox and thread identity, encrypted message evidence, safe conversation insertion, quarantine and controlled reconciliation. Restart and concurrent-retry tests produced one conversation entry and zero outbound jobs. Relevant outreach, follow-up and Phase 2 regressions used simulated transports. Live providers, mailbox polling and retention scheduling remain integration work. [Phase 3C report](PHASE_3C_EMAIL_INGESTION_REPORT.md).

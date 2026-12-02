@@ -105,8 +105,9 @@ module Agents
       perform_completion
     end
 
-    def chat_completion(messages: nil, response_schema: nil)
+    def chat_completion(messages: nil, response_schema: nil, max_output_tokens: nil)
       body = build_request_body
+      body['max_tokens'] = Integer(max_output_tokens).clamp(1, 2048) if max_output_tokens
       body['messages'] = messages if messages
       if response_schema
         body['response_format'] = {type: 'json_schema', json_schema: {name: 'lead_analysis', schema: response_schema, strict: true}}
