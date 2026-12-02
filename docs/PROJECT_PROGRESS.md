@@ -1,4 +1,8 @@
 # Progress
+
+## Phase 3C · Read-only email ingestion
+
+Implemented fixture-only provider-neutral reads, persistent mailbox and thread identity, encrypted message evidence, safe conversation insertion, quarantine and controlled reconciliation. Restart and concurrent-retry tests produced one conversation entry and zero outbound jobs. Relevant outreach, follow-up and Phase 2 regressions used simulated transports. Live providers, mailbox polling and retention scheduling remain integration work. [Phase 3C report](PHASE_3C_EMAIL_INGESTION_REPORT.md).
 2026-11-30: dedicated dfs-intelligence-v2 branch created from master; user confirmed Codex clone and clean tracking branch. Initial requirements and static design references added in this documentation commit. No application implementation, integration verification or tests yet. Remote root appears to be Rails/Huginn; original local DFS customizations not yet compared. Next: read-only audit, compare local checkpoint and remote, preserve data/configuration, propose migration plan. Do not start live outreach. Update this file after each phase with commits, tests, decisions and blockers.
 
 ## 2026-11-30 · Phase 1 existing system audit
