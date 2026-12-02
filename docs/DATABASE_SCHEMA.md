@@ -1,5 +1,11 @@
 # Database foundation and proposed extensions
 
+## Phase 3E communication controls
+
+Migration 20261202000002 adds communication_stops (unique global control, initially stopped), communication_policies (unique business FK, channel permissions, disabled/stopped defaults, database-enforced manual-only enabled mode), communication_intents (composite lead/business FK, owner/creator/approver FKs, unique business/operation key, encrypted envelope, digest, revision and approval), communication_outbox (unique intent/revision, durable claim, one-attempt constraint, status and mock receipt), and communication_audits (actor/intent references and metadata-only actions/reasons).
+
+Approval and pending outbox insertion share a transaction. Claiming commits before mock dispatch, and a claimed or uncertain record cannot be retried automatically. Explicit reviewed reconciliation records a terminal state without requeueing. Relevant lead changes cancel pending intents. No new CRM, membership or credential database was introduced. The migration ran only in dfs1b_checks; operational rollout and retention remain review gates. [Phase 3E report](PHASE_3E_COMMUNICATION_CONTROLS_REPORT.md).
+
 ## Phase 3D AI policy and usage tables
 
 Migration 20261202000001 adds four tables, tested only in dfs1b_checks:

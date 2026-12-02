@@ -16,6 +16,17 @@ module LeadIntelligence
     validates :status, inclusion: { in: STATUSES }
     validates :source, :source_url, :content, :fingerprint, presence: true
     validates :fingerprint, uniqueness: { scope: :user_id }
+    after_update :invalidate_communication_intents
+    attr_accessor :communication_actor
+
+    def invalidate_communication_intents
+      return unless saved_change_to_response_draft? || saved_change_to_outreach_state? || saved_change_to_user_id? || saved_change_to_business?
+      ids = [id]
+      if outreach_state['stopped'] && outreach_state['email'].present?
+        ids |= Lead.where(business:business).where("lower(outreach_state->>'email') = ?",outreach_state['email'].downcase).pluck(:id)
+      end
+      CommunicationGateway.cancel_scope!(CommunicationGateway::Intent.where(lead_id:ids),actor:communication_actor,reason:'lead_changed')
+    end
     def assigned_reviewer
       return user unless outreach_state['reviewer_id']
       business_record.memberships.find_by(user_id:outreach_state['reviewer_id'],role:%w[owner admin])&.user || user

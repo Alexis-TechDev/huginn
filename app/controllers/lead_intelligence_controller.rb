@@ -72,13 +72,15 @@ class LeadIntelligenceController < ApplicationController
   def outreach
     authorize_business!(@lead.business, manage: true)
     fields = params.require(:conversation).permit(:operation, :channel, :body, :reference)
+    @lead.communication_actor = current_user
     raise ActiveRecord::RecordNotFound if @lead.user_id != current_user.id && fields[:operation] == 'assign'
     if fields[:operation] == 'send_email'
-      LeadIntelligence::ApprovedEmail.deliver!(@lead, fields[:reference])
+      LeadIntelligence::ApprovedEmail.deliver!(@lead, fields[:reference], actor:current_user)
     else
       LeadIntelligence::Outreach.record!(@lead, **fields.to_h.symbolize_keys)
     end
-    redirect_to lead_intelligence_path(@lead, business: @lead.business, anchor: 'conversation'), notice: 'Conversation saved'
+    notice = fields[:operation] == 'send_email' ? 'Approved intent recorded. External delivery is disabled.' : 'Conversation saved'
+    redirect_to lead_intelligence_path(@lead, business: @lead.business, anchor: 'conversation'), notice: notice
   rescue ArgumentError, ActiveRecord::RecordInvalid => error
     redirect_to lead_intelligence_path(@lead, business: @lead.business, anchor: 'conversation'), alert: error.message
   end
@@ -102,6 +104,7 @@ class LeadIntelligenceController < ApplicationController
   end
   def update
     data = params.require(:lead)
+    @lead.communication_actor = current_user
     @lead.with_lock do
       attrs = data.permit(:status, :next_follow_up_at)
       if data[:note].present?
@@ -115,6 +118,10 @@ class LeadIntelligenceController < ApplicationController
         attrs[:approved_at] = Time.current
       end
       @lead.update!(attrs)
+      if data[:approve] == '1' && LeadIntelligence::ApprovedEmail.snapshot(@lead)
+        authorize_business!(@lead.business, manage:true)
+        LeadIntelligence::ApprovedEmail.prepare!(@lead,actor:current_user,reviewed_digest:data[:envelope_digest])
+      end
     end
     return render json: {id: @lead.id, status: @lead.status} if request.format.json?
     target = if params[:pipeline] == '1'
@@ -123,8 +130,8 @@ class LeadIntelligenceController < ApplicationController
                lead_intelligence_path(@lead, business:@business)
              end
     redirect_to target, notice: 'Lead updated'
-  rescue ActiveRecord::RecordInvalid => e
-    return render json: {error: e.record.errors.full_messages.to_sentence}, status: :unprocessable_entity if request.format.json?
+  rescue ActiveRecord::RecordInvalid, ArgumentError => e
+    return render json: {error: e.message}, status: :unprocessable_entity if request.format.json?
     redirect_to lead_intelligence_path(@lead), alert: e.message
   end
   def analyze

@@ -45,11 +45,7 @@ module LeadIntelligence
           state['email_invitation'] = evidence.id
           body = 'Verified invitation to reply by email'
         when 'automated'
-          raise ArgumentError, 'Approved email automation requires an invited address and a delivered first message' unless
-            channel == 'email' && ApprovedEmail.enabled?(lead) && state['email_invitation'] && !state['stopped'] &&
-            !state['human_controlled'] && lead.conversation_entries.where(channel:'email', kind:'delivery',body:'Accepted by email transport').exists?
-          state['modes'] = (state['modes'] || {}).merge(channel => 'automated')
-          body = 'Reviewer authorized qualification replies on this email conversation'
+          raise ArgumentError, 'Only manual approval is enabled in this phase'
         when 'draft_only', 'approval_required'
           state['modes'] = (state['modes'] || {}).merge(channel => operation)
           body = operation.humanize
@@ -108,9 +104,6 @@ module LeadIntelligence
         entry = lead.conversation_entries.create!(kind: operation, channel: channel, body: body,
           reference: operation == 'inbound' ? reference : SecureRandom.uuid)
         lead.update!(attrs.merge(outreach_state: state))
-        if operation == 'inbound' && channel == 'email' && state.dig('modes','email') == 'automated' && !state['stopped'] && !state['human_controlled']
-          QualificationReplyJob.perform_later(entry.id)
-        end
         HandoffNotificationJob.perform_later(entry.id) if operation == 'handoff'
         entry
       end

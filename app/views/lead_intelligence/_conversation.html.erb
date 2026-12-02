@@ -22,7 +22,7 @@
       <% end %>
     <% end %>
     <% if LeadIntelligence::ApprovedEmail.enabled?(lead) && lead.approved_draft.present? && lead.approved_draft == lead.response_draft && state['email_invitation'] && !state['stopped'] && state.dig('modes','email') != 'draft_only' %>
-      <%= button_to 'Send approved email', outreach_lead_intelligence_path(lead,business:lead.business), params:{conversation:{operation:'send_email',reference:Digest::SHA256.hexdigest(lead.approved_draft)}} %>
+      <%= button_to 'Queue approved email (delivery disabled)', outreach_lead_intelligence_path(lead,business:lead.business), params:{conversation:{operation:'send_email',reference:Digest::SHA256.hexdigest(lead.approved_draft)}} %>
     <% end %>
     <%= form_with url: outreach_lead_intelligence_path(lead, business:lead.business), scope: :conversation, local:true do |f| %>
       <%= f.label :operation, 'Reviewer action' %>

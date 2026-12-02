@@ -49,6 +49,7 @@ module Agents
       incoming_events.each do |event|
         recipients(event.payload).each do |recipient|
           SystemMailer.send_message(
+            internal_actor_id: user.id,
             to: recipient,
             from: interpolated(event)['from'],
             subject: interpolated(event)['subject'],

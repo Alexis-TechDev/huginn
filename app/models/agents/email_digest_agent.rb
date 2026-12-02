@@ -53,6 +53,7 @@ module Agents
         groups = payloads.map { |payload| present(payload) }
         recipients.each do |recipient|
           SystemMailer.send_message(
+            internal_actor_id: user.id,
             to: recipient,
             from: interpolated['from'],
             subject: interpolated['subject'],

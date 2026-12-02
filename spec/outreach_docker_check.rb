@@ -41,10 +41,9 @@ ActiveRecord::Base.transaction do
   lead.update!(response_draft: draft, approved_draft: draft)
   digest = Digest::SHA256.hexdigest(draft)
   before = ActionMailer::Base.deliveries.length
-  2.times { LeadIntelligence::ApprovedEmail.deliver!(lead,digest) }
-  outbound = lead.conversation_entries.where(kind:'outbound',reference:"approved-#{digest}").sole
-  2.times { ApprovedEmailJob.perform_now(outbound.id) }
-  raise unless ActionMailer::Base.deliveries.length == before + 1 && ActionMailer::Base.deliveries.last.to == ['sample@example.test']
+  denied { LeadIntelligence::ApprovedEmail.deliver!(lead,digest) }
+  denied { LeadIntelligence::ApprovedEmail.deliver!(lead,digest,actor:lead.user) }
+  raise unless ActionMailer::Base.deliveries.length == before
   lead.user.user_credentials.find_or_initialize_by(credential_name:"reviewer_telegram_chat_id_#{lead.business}").update!(credential_value:'private-fixture')
   ENV['LEAD_TELEGRAM_BOT_TOKEN'] = 'fixture'
   sent = []
@@ -55,24 +54,17 @@ ActiveRecord::Base.transaction do
   2.times { HandoffNotificationJob.perform_now(handoff.id) }
   raise unless sent.size == 1 && sent.first.first.include?(source) && sent.first.last == 'private-fixture'
   record(lead,'return')
-  LeadIntelligence::Outreach.record!(lead, operation:'automated',channel:'email')
-  outbound.update_column(:created_at,4.days.ago)
+  denied { LeadIntelligence::Outreach.record!(lead, operation:'automated',channel:'email') }
   incoming = LeadIntelligence::Outreach.record!(lead, operation:'inbound',channel:'email',body:'I am still interested.',reference:'email-3')
   QualificationReplyJob.perform_now(incoming.id)
-  auto = lead.conversation_entries.find_by!(reference:"auto-#{incoming.id}")
+  raise if lead.conversation_entries.exists?(reference:"auto-#{incoming.id}")
   record(lead,'takeover')
-  ApprovedEmailJob.perform_now(auto.id)
-  raise unless ActionMailer::Base.deliveries.length == before + 1
-  failing_draft = 'Fixture SMTP failure'
-  lead.update!(approved_draft:failing_draft,response_draft:failing_draft)
-  LeadIntelligence::ApprovedEmail.deliver!(lead,Digest::SHA256.hexdigest(failing_draft))
-  failed = lead.conversation_entries.where(kind:'outbound').last
-  LeadIntelligenceMailer.define_singleton_method(:approved_reply) { |*| raise Net::ReadTimeout }
-  ApprovedEmailJob.perform_now(failed.id)
-  raise unless lead.conversation_entries.find_by!(reference:"dispatch-#{failed.id}").body.include?('Unconfirmed')
-  puts 'PASS uncertain SMTP delivery recorded without automatic resend'
-  puts 'PASS simulated handoff Telegram once and takeover cancels queued automated email'
-  puts 'PASS invited and approved email accepted by simulated transport exactly once'
+  old = lead.conversation_entries.create!(kind:'outbound',channel:'email',body:draft,reference:'auto-legacy-fixture')
+  ApprovedEmailJob.perform_now(old.id)
+  denied { LeadIntelligenceMailer.approved_reply(lead,draft,'sample@example.test').message }
+  raise unless ActionMailer::Base.deliveries.length == before
+  puts 'PASS legacy SMTP and autonomous paths denied by Phase 3E controls'
+  puts 'PASS simulated internal Telegram handoff delivered exactly once'
   record(lead, 'inbound', 'Please stop messaging me.', 'sample-4')
   denied { record(lead, 'recommend') }
   denied { record(lead, 'handoff') }

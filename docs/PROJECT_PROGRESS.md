@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 3E · Communication and delivery controls
+
+2026-12-02: Implemented a mock-only prospect communication gateway, business policies, exact-envelope/revision approval, encrypted durable intents, transactional outbox, emergency stops, final authorization checks, cancellation, receipts and non-retrying uncertain-delivery reconciliation. Existing CRM approval/job paths now use or fail closed at the gateway. Generic email agents are restricted to owner notifications; internal CRM notifications remain intact. Final focused checks passed 30 groups plus 3 second-process recovery/cleanup groups. Relevant outreach, follow-up, read-only mailbox and AI management regressions passed using isolated fixtures and mocks. No operational migration, live sending, paid model, redesign, deployment or Phase 3F work occurred. [Report, file inventory and remaining gates](PHASE_3E_COMMUNICATION_CONTROLS_REPORT.md).
+
 ## Phase 3D · AI provider management
 
 2026-12-02: Added business-scoped model profiles, provider/model/task permissions, durable replay-safe request reservations, monthly request/budget controls, encrypted results and provider audits. Ollama reuses the existing local agent; OpenAI and Anthropic remain mock-only and cannot make paid requests. Existing discovery behavior remains unchanged. Eight focused assertion groups and the relevant Ollama, live-operations and outreach regressions passed in isolated Docker with synthetic inputs and intercepted transports. No operational database migration, live API, UI change or Phase 3E work occurred. Review [implementation evidence and limitations](PHASE_3D_AI_PROVIDER_REPORT.md) before adoption.

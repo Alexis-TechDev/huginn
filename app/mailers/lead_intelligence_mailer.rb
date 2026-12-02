@@ -1,7 +1,6 @@
 class LeadIntelligenceMailer < ActionMailer::Base
   def approved_reply(lead, draft, recipient)
-    mail(from: email_address_with_name(ENV.fetch('EMAIL_FROM_ADDRESS'), lead.business_record.name),
-         reply_to: LeadIntelligence::ApprovedEmail.reply_address(lead), to: recipient, subject: "Your enquiry with #{lead.business_record.name}", body: draft)
+    raise LeadIntelligence::CommunicationGateway::Denied, 'Prospect delivery requires the communication gateway; external delivery is disabled'
   end
 
   def follow_up(lead_id, reviewer_id)

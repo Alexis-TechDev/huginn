@@ -2,6 +2,7 @@ class SystemMailer < ActionMailer::Base
   default :from => ENV['EMAIL_FROM_ADDRESS'].presence || 'you@example.com'
 
   def send_message(options)
+    LeadIntelligence::CommunicationGateway.internal_email!(actor_id:options[:internal_actor_id],recipient:options[:to])
     @groups = options[:groups]
     @headline = options[:headline]
     @body = options[:body]

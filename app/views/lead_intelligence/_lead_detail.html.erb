@@ -34,8 +34,13 @@
   <section class="panel detail-draft">
     <h2>Suggested response</h2><p class="copy"><%= lead.response_draft.presence || 'No draft available.' %></p>
     <% if lead.response_draft.present? %>
-      <% if lead.approved_draft == lead.response_draft %><p class="pill">Approved · <%= lead.approved_at&.to_fs(:short) %></p>
-      <% else %><%= button_to 'Approve for manual outreach',lead_path,method: :patch,params:{pipeline:(in_board ? '1' : nil),lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft)}} %><% end %>
+      <% if LeadIntelligence::ApprovedEmail.reviewed?(lead) %><p class="pill">Approved · <%= lead.approved_at&.to_fs(:short) %></p>
+      <% else %>
+        <% if (envelope = LeadIntelligence::ApprovedEmail.snapshot(lead)) %>
+          <p>Email to: <%= envelope['recipient'] %><br>Subject: <%= envelope['subject'] %><br>Attachments: none. External delivery is disabled.</p>
+        <% end %>
+        <%= button_to 'Approve for manual outreach',lead_path,method: :patch,params:{pipeline:(in_board ? '1' : nil),lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:LeadIntelligence::ApprovedEmail.snapshot_digest(lead)}} %>
+      <% end %>
     <% end %>
   </section>
   <section class="panel detail-notes">
