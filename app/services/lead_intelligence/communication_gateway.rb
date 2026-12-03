@@ -227,6 +227,7 @@ module LeadIntelligence
         box.revision == intent.revision && lead.business == intent.business && lead.user_id == intent.owner_id &&
         lead.user.active_for_authentication? && lead.user.lead_intelligence_businesses.where(key:lead.business,active:true).exists? &&
         !state['stopped'] && !state['human_controlled'] && !state['handoff'] &&
+        state.dig('modes','email') != 'draft_only' &&
         !Array(state['suppressed_channels']).include?(data['channel']) && !ApprovedEmail.suppressed?(lead) &&
         state['email'] == data['recipient'] && evidence &&
         evidence.body.match?(/\A(?:please )?email me at #{Regexp.escape(data['recipient'])}[.!]?\z/i)

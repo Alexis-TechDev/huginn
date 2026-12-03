@@ -145,7 +145,11 @@ module Agents
       request = Net::HTTP::Get.new(uri)
       request['Authorization'] = "Bearer #{token}" if token
       body = +''
-      Net::HTTP.start(uri.host,443,use_ssl:true,open_timeout:6,read_timeout:15) do |http|
+      client = OutboundProxy.configure_net_http(Net::HTTP.new(uri.host,443))
+      client.use_ssl = true
+      client.open_timeout = 6
+      client.read_timeout = 15
+      client.start do |http|
         http.request(request) do |response|
           unless response.is_a?(Net::HTTPSuccess)
             raise IOError, 'Meta authorization failed (HTTP 401). Verify or renew the Page credential.' if token && response.code == '401'

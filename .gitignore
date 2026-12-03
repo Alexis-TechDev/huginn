@@ -32,4 +32,5 @@ db/schema.rb
 .local/
 /node_modules
 /.tmp/
+__pycache__/
 spec/examples.txt

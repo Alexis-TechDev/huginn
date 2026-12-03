@@ -12,7 +12,10 @@ ActiveRecord::Base.transaction do
     raise Net::ReadTimeout if failing
     Net::HTTPOK.new('1.1', '200', 'OK').tap { |r| r.define_singleton_method(:body) { '{"ok":true}' } }
   end
-  Net::HTTP.define_singleton_method(:start) { |*args, **kwargs, &block| block.call(transport) }
+  original_http_new = Net::HTTP.method(:new)
+  Net::HTTP.define_singleton_method(:new) do |*args|
+    original_http_new.call(*args).tap { |client| client.define_singleton_method(:start) { |&block| block.call(transport) } }
+  end
   provider = Struct.new(:id, :options).new(0, { 'lead_retry_limit' => 1, 'base_url' => 'http://host.docker.internal:11434/v1' })
   attempts = 0
   provider.define_singleton_method(:chat_completion) do |messages:|

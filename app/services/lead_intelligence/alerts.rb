@@ -81,7 +81,11 @@ module LeadIntelligence
          length: url.encode('UTF-16LE').bytesize / 2, url: url}
       end
       request.set_form_data(chat_id: chat_id, text: message, entities: links.to_json, disable_web_page_preview: 'true')
-      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 10) { |http| http.request(request) }
+      client = OutboundProxy.configure_net_http(Net::HTTP.new(uri.host, uri.port))
+      client.use_ssl = true
+      client.open_timeout = 5
+      client.read_timeout = 10
+      response = client.start { |http| http.request(request) }
       raise IOError, 'Telegram returned a server error' if response.is_a?(Net::HTTPServerError)
       raise Rejected unless response.is_a?(Net::HTTPSuccess) && JSON.parse(response.body)['ok'] == true
     end
