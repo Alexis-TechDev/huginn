@@ -221,11 +221,9 @@ class LeadIntelligenceController < ApplicationController
     raise ActiveRecord::RecordNotFound if @business && !@keys.include?(@business)
     @keys &= [@business] if @business
     @manageable = current_user.lead_intelligence_memberships.joins(:business).where(role: %w[admin owner]).where(lead_intelligence_businesses: {key: @keys}).pluck('lead_intelligence_businesses.key')
-    @scope = current_user.lead_intelligence_leads.where(business: @keys)
-    if %w[index show outreach update export].include?(action_name)
-      assigned = LeadIntelligence::Lead.where(business:@manageable).where("outreach_state ->> 'reviewer_id' = ?", current_user.id.to_s)
-      @scope = @scope.or(assigned)
-    end
+    @scope = LeadIntelligence::WorkspaceLeads.visible_to(
+      current_user, keys: @keys, assigned_keys: %w[index show outreach update export].include?(action_name) ? @manageable : []
+    )
     @sources = current_user.lead_intelligence_sources.where(business: @keys).order(:name)
   end
 

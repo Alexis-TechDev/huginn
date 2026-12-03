@@ -34,3 +34,7 @@ db/schema.rb
 /.tmp/
 __pycache__/
 spec/examples.txt
+
+/public/dfs-v2/
+/playwright-report/
+/test-results/

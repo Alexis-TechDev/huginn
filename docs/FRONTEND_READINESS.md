@@ -31,3 +31,7 @@ Preserve existing DFS branding, original preferred UI and `designs/` references.
 ## Readiness decision
 
 Ready for architectural review and a bounded frontend using the existing CRM/backend. Not ready to promise a connected autonomous sales platform or production deployment. Missing bridges, authorization contracts, current operational migration approval and security gates are listed in [RELEASE_GATES.md](RELEASE_GATES.md). The synthetic composed test is evidence of service compatibility, not a deployed event-driven workflow.
+
+## Phase 4A update
+
+The opt-in workspace shell and first read-only overview contract are implemented. Existing Rails pages handle CRM and automation workflows. Use [frontend architecture](FRONTEND_ARCHITECTURE.md) for build and authorization details and the [Phase 4A report](PHASE_4A_FRONTEND_FOUNDATION_REPORT.md) for verification.

@@ -42,3 +42,5 @@ db/schema.rb
 .local/
 .tmp
 spec/examples.txt
+
+public/dfs-v2

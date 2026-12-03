@@ -12,3 +12,7 @@ Use provider adapters with typed contracts, health checks, retry/backoff, idempo
 ## Phase 3F verified integration boundaries
 
 The foundations are compatible under explicit synthetic composition, but remain deliberately separate: Sellbird relay has no Rails bridge; IntegrationHub does not automatically invoke mailbox reconciliation; MailboxIngestion has only FixtureReader; AiManagement is not automatically the existing discovery provider selector; CommunicationGateway is mock-only with no live outbox poller. Huginn remains the discovery scheduler. No second CRM or queue was introduced. The final gateway rechecks existing draft-only mode; custom source and Telegram clients now apply the shared outbound proxy helper. Review [verification report](PHASE_3F_INFRASTRUCTURE_VERIFICATION_REPORT.md) and [frontend contract inventory](FRONTEND_READINESS.md) before implementing an interface that implies these bridges exist.
+
+## Phase 4A Rails-hosted frontend
+
+React, TypeScript and Tailwind now provide an opt-in overview at `/workspace`. Rails serves the shell and an explicit scoped summary, reuses Devise and CRM access rules, and owns all writes. Existing assets and routes continue to serve the CRM and Huginn tools. Node is used at build and test time. See [frontend architecture](FRONTEND_ARCHITECTURE.md).

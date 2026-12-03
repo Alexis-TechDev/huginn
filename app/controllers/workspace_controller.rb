@@ -1,0 +1,44 @@
+class WorkspaceController < ApplicationController
+  before_action :prevent_caching, prepend: true
+
+  def show
+    render layout: false
+  end
+
+  def overview
+    businesses = current_user.lead_intelligence_businesses.where(active: true).order(:name).pluck(:key, :name)
+    selected = params[:business].presence || businesses.first&.first
+    return render json: { error: 'workspace_forbidden' }, status: :forbidden if selected && businesses.none? { |key, _| key == selected }
+
+    render json: {
+      username: current_user.username,
+      workspaces: businesses.map { |key, name| { key: key, name: name } },
+      selected: selected,
+      overview: selected && summary(selected)
+    }
+  end
+
+  private
+
+  def prevent_caching
+    response.headers['Cache-Control'] = 'no-store'
+  end
+
+  def summary(key)
+    manages = current_user.lead_intelligence_memberships.joins(:business)
+      .where(role: %w[owner admin], lead_intelligence_businesses: { key: key }).exists?
+    leads = LeadIntelligence::WorkspaceLeads.visible_to(current_user, keys: [key], assigned_keys: manages ? [key] : [])
+    priorities = leads.group(:priority).count
+    {
+      total: priorities.values.sum,
+      hot: priorities.fetch('hot', 0),
+      warm: priorities.fetch('warm', 0),
+      followups: leads.where.not(next_follow_up_at: nil).count,
+      recent: leads.order(created_at: :desc, id: :desc).limit(8)
+        .pluck(:id, :title, :source, :priority, :score, :status).map do |id, title, source, priority, score, status|
+          { title: title, source: source, priority: priority, score: score, status: status,
+            path: lead_intelligence_path(id, business: key) }
+        end
+    }
+  end
+end
