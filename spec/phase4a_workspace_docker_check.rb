@@ -53,9 +53,15 @@ ActiveRecord::Base.transaction do
   check('existing Devise sign-in succeeds') { browser.response.redirect? }
   browser.get('/workspace')
   token = csrf(browser)
+  check('workspace shell enforces a narrow CSP') do
+    policy = browser.response.headers['Content-Security-Policy'].to_s
+    ["default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'",
+      "frame-ancestors 'none'", "form-action 'self'", "base-uri 'none'"].all? { |part| policy.include?(part) } &&
+      !policy.include?('unsafe-inline') && !policy.include?('unsafe-eval')
+  end
   check('authenticated shell includes build links and native fallback') do
     browser.response.ok? && browser.response.body.include?('/dfs-v2/workspace.js') &&
-      browser.response.body.include?('Open existing CRM')
+      browser.response.body.include?('Open general CRM')
   end
   snapshot = overview(browser, 'devforge')
   check('DevForge uses owner/assigned access and private cache policy') do
@@ -66,6 +72,18 @@ ActiveRecord::Base.transaction do
   check('serializer exposes only allowlisted lead summary fields') do
     snapshot['overview']['recent'].all? { |lead| lead.keys.sort == %w[path priority score source status title] }
   end
+  membership = devforge.memberships.find_by!(user: reviewer)
+  membership.update!(role: 'member')
+  check('role downgrade removes assigned visibility') do
+    overview(browser, 'devforge')['overview']['recent'].map { |row| row['title'] } == ['Visible owned lead']
+  end
+  membership.update!(role: 'owner')
+  devforge.update!(active: false)
+  check('inactive workspace denies its current owner') do
+    overview(browser, 'devforge')
+    browser.response.status == 403
+  end
+  devforge.update!(active: true)
   denied = overview(browser, 'properties')
   check('cross-business URL is denied even when the user owns a lead there') do
     browser.response.status == 403 && denied == { 'error' => 'workspace_forbidden' }

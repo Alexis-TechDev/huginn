@@ -9,7 +9,7 @@ const shell = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <link rel="stylesheet" href="/dfs-v2/workspace.css">
 <script type="module" src="/dfs-v2/workspace.js"></script></head><body class="workspace-page">
 <div id="workspace" data-overview="/workspace/overview.json" data-crm="/lead_intelligence"
-data-sign-in="/users/sign_in" data-sign-out="/users/sign_out" data-account="/users/edit"
+data-timeout-ms="15000" data-sign-in="/users/sign_in" data-sign-out="/users/sign_out" data-account="/users/edit"
 data-agents="/agents" data-scenarios="/scenarios" data-events="/events">
 <main><a href="/lead_intelligence">Open existing CRM</a></main></div></body></html>`;
 
@@ -80,7 +80,9 @@ for (const width of [390, 768, 1440]) {
     await page.setViewportSize({ width, height: 940 });
     await mount(page);
     await page.goto(`${preview}/workspace`);
-    await expect(page.getByText("Synthetic website inquiry")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Synthetic website inquiry" }),
+    ).toBeVisible();
     await page.keyboard.press("Tab");
     await expect(
       page.getByRole("link", { name: "Skip to content" }),
@@ -126,7 +128,9 @@ test("filters, switches workspaces and preserves scoped Rails links", async ({
     page.getByText("No recent leads match your filter."),
   ).toBeVisible();
   await page.getByRole("searchbox").fill("website");
-  await expect(page.getByText("Synthetic website inquiry")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Synthetic website inquiry" }),
+  ).toBeVisible();
   await page
     .getByLabel("Workspace", { exact: true })
     .selectOption("properties");
@@ -177,4 +181,140 @@ test("loading, retry, forbidden, expired and script failure", async ({
   await expect(page.getByRole("heading")).toHaveText(
     "Existing Rails destination",
   );
+});
+
+test("response mismatch and malformed data stay out of the workspace", async ({
+  page,
+}) => {
+  await mount(page);
+  await page.route("**/workspace/overview.json?business=properties", (route) =>
+    route.fulfill({
+      json: {
+        username: "reviewer",
+        workspaces,
+        selected: "devforge",
+        overview: { total: 0, hot: 0, warm: 0, followups: 0, recent: [] },
+      },
+    }),
+  );
+  await page.goto(preview + "/workspace?business=properties");
+  await expect(page.getByRole("alert")).toContainText(
+    "Workspace response could not be verified",
+  );
+  await page.route("**/workspace/overview.json?business=properties", (route) =>
+    route.fulfill({
+      json: {
+        username: "reviewer",
+        workspaces,
+        selected: "properties",
+        overview: { recent: null },
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Workspace response could not be verified",
+  );
+  await expect(
+    page.getByRole("link", { name: "Open general CRM" }),
+  ).toHaveAttribute("href", "/lead_intelligence");
+});
+
+test("scope is disabled during load and Back, Forward and refresh reload the selected business", async ({
+  page,
+}) => {
+  await mount(page);
+  let finish!: () => void;
+  const pending = new Promise<void>((resolve) => (finish = resolve));
+  await page.route(
+    "**/workspace/overview.json?business=properties",
+    async (route) => {
+      await pending;
+      await route.fallback();
+    },
+  );
+  await page.goto(preview + "/workspace");
+  await expect(
+    page.getByRole("link", { name: "Synthetic website inquiry" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/business=devforge/);
+  await page
+    .getByLabel("Workspace", { exact: true })
+    .selectOption("properties");
+  await expect(page.getByText("Loading overview")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Synthetic website inquiry" }),
+  ).toHaveCount(0);
+  for (const name of [
+    "Lead management",
+    "Live discovery",
+    "Approvals",
+    "Follow-ups",
+  ]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
+    await expect(page.getByText(name, { exact: true }).first()).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  }
+  await page.goBack();
+  await expect(
+    page.getByRole("link", { name: "Synthetic website inquiry" }),
+  ).toBeVisible();
+  finish();
+  await page.goForward();
+  await expect(page.getByText("No leads yet in this workspace.")).toBeVisible();
+  for (const [name, section] of [
+    ["Lead management", "Pipeline"],
+    ["Live discovery", "Discovery"],
+    ["Approvals", "Approvals"],
+    ["Follow-ups", "Followups"],
+  ]) {
+    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
+      "href",
+      "/lead_intelligence?" +
+        new URLSearchParams({ business: "properties", section }),
+    );
+  }
+  await page.reload();
+  await expect(page.getByLabel("Workspace", { exact: true })).toHaveValue(
+    "properties",
+  );
+});
+
+test("overview timeout and network failure support manual retry", async ({
+  page,
+}) => {
+  await mount(page);
+  await page.route("**/workspace", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: shell.replace("15000", "250"),
+    }),
+  );
+  await page.route(
+    "**/workspace/overview.json*",
+    async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await route.fallback();
+    },
+    { times: 1 },
+  );
+  await page.goto(preview + "/workspace");
+  await expect(page.getByRole("alert")).toContainText(
+    "Overview request timed out",
+  );
+  await page.route(
+    "**/workspace/overview.json*",
+    (route) => route.abort("failed"),
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Network connection failed",
+  );
+  await page.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("link", { name: "Synthetic website inquiry" }),
+  ).toBeVisible();
 });

@@ -14,7 +14,7 @@ npm run lint:workspace
 npm run test:workspace
 ```
 
-Playwright uses installed Chromium or the executable selected with `DFS_CHROME_PATH`. The specs use a synthetic fixture endpoint and the compiled browser assets. The Docker Rails runner checks real Devise sessions and PostgreSQL on the disposable `dfs1b_checks` database. Its test data is transaction-scoped. Run `bundle exec rails runner spec/phase4a_workspace_docker_check.rb` there with production CSRF behavior enabled.
+Playwright uses installed Chromium or the executable selected with `DFS_CHROME_PATH`. The default browser checks use synthetic responses and the compiled assets. `lint:workspace` checks Prettier formatting and `typecheck:workspace` checks application TypeScript. Git enforces LF for frontend files on Windows and Linux. The Docker Rails runner checks real Devise sessions and PostgreSQL on the disposable `dfs1b_checks` database. Its test data is transaction-scoped. Run `bundle exec rails runner spec/phase4a_workspace_docker_check.rb` there with production CSRF behavior enabled.
 
 Compiled assets are generated under `public/dfs-v2/`. Serve them through the same static-file configuration used by the DFS logo and current stylesheets. Run `rails assets:precompile` for a combined asset build. The Docker recipes use the npm lockfile and install build dependencies. Modern browsers are required by ES modules, native dialog and Tailwind 4. The original Rails brand assets supply the logo and favicon.
 
@@ -25,6 +25,18 @@ Compiled assets are generated under `public/dfs-v2/`. Serve them through the sam
 The lead query shares the existing owner/assigned reviewer visibility logic. Assignment visibility requires management membership in the same active workspace. The selector supplies a requested business key and every read independently authorizes it.
 
 Sign-out uses a native Rails form with a CSRF token and DELETE method override. Sign-in, account settings, detail views and other writes use current Rails routes. The native fallback links directly to the existing CRM when the script is unavailable. A React render error, failed fetch or expired session has a recovery path. Root continues to open the current CRM and its overview links to V2.
+
+## Workspace request lifecycle
+
+The frontend validates the overview shape, membership list, selected business and generated lead paths before displaying data. An explicit business parameter must match the response. Rails still authorizes every request. Workspace-specific links become inactive until that request succeeds. The general CRM link remains available as a separate fallback.
+
+Deliberate selection pushes history. Back and Forward reload from the URL. The first authorized default selection normalizes the current URL with replaceState. Each transition clears the previous overview and supersedes its request. A no-store fetch and AbortController cover cancelling network activity and ignoring obsolete results. Set the Rails environment variable `DFS_WORKSPACE_TIMEOUT_MS` to an integer in 100–120000 to adjust the deadline. The default is 15000 ms. Timeout, network failure, invalid responses, permission denial and session expiration each have their own recovery state.
+
+Rails enforces a CSP on the workspace HTML document. Its scripts, styles, images, connections and forms are same-origin. Objects, framing and base URL overrides are denied. The workspace shell works with external compiled assets and its native Rails sign-out form under this policy.
+
+## Real browser smoke test
+
+Use a loopback-only isolated Rails server with compiled assets, production CSRF behavior and the disposable `dfs1b_checks` database. Keep automation workers off. Provide a generated `DFS_BROWSER_USER` matching `phase4b1_[0-9a-f]{16}` and a random `DFS_BROWSER_PASSWORD` to `bundle exec rails runner spec/phase4b1_browser_fixture.rb`. From the host, pass those same synthetic credentials and the loopback `DFS_BROWSER_URL` to `npm run test:workspace -- workspace-rails.spec.ts`. In cleanup, run the fixture script with the same username and `DFS_BROWSER_ACTION=cleanup`, then stop the isolated server. The smoke test is skipped when the URL is absent. Do not supply an operational account.
 
 ## Phase 4B handoff
 

@@ -57,3 +57,7 @@ Rails retains authority for customer records and communication decisions. The st
 ## Phase 4A · Frontend architecture and design foundation
 
 Added the opt-in `/workspace` React/TypeScript/Tailwind shell with responsive navigation, account controls, server-authorized workspace switching and a real CRM overview. The original CRM stays available at root. The single JSON contract shares existing lead visibility rules. See [Phase 4A report](PHASE_4A_FRONTEND_FOUNDATION_REPORT.md) and [frontend architecture](FRONTEND_ARCHITECTURE.md) for test evidence and the Phase 4B boundary.
+
+## Phase 4B.1 · Foundation corrections
+
+The workspace validates responses before rendering and confirms business scope before enabling CRM links. It supports browser history and bounded request recovery, enforces a workspace CSP, and shows denser mobile lead rows. See the [foundation corrections report](PHASE_4B1_FOUNDATION_CORRECTIONS_REPORT.md) for test and screenshot evidence. Phase 4B.2 awaits architectural approval.

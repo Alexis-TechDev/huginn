@@ -11,6 +11,7 @@
   </head>
   <body class="workspace-page">
     <div id="workspace" data-overview="<%= workspace_overview_path(format: :json) %>"
+      data-timeout-ms="<%= ENV.fetch('DFS_WORKSPACE_TIMEOUT_MS', '15000') %>"
       data-crm="<%= lead_intelligence_index_path %>" data-sign-in="<%= new_user_session_path %>"
       data-sign-out="<%= destroy_user_session_path %>" data-account="<%= edit_user_registration_path %>"
       data-agents="<%= agents_path %>" data-scenarios="<%= scenarios_path %>" data-events="<%= events_path %>">
@@ -18,7 +19,7 @@
         <%= dfs_logo(size: 44) %>
         <h1>DFS Lead Intelligence</h1>
         <p>Opening your workspace…</p>
-        <%= link_to 'Open existing CRM', lead_intelligence_index_path, class: 'button' %>
+        <%= link_to 'Open general CRM', lead_intelligence_index_path, class: 'button' %>
       </main>
     </div>
   </body>

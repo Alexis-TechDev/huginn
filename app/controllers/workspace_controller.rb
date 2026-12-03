@@ -1,6 +1,18 @@
 class WorkspaceController < ApplicationController
   before_action :prevent_caching, prepend: true
 
+  content_security_policy only: :show do |policy|
+    policy.default_src :none
+    policy.script_src :self
+    policy.style_src :self
+    policy.img_src :self
+    policy.connect_src :self
+    policy.object_src :none
+    policy.frame_ancestors :none
+    policy.base_uri :none
+    policy.form_action :self
+  end
+
   def show
     render layout: false
   end

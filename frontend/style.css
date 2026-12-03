@@ -354,3 +354,65 @@ td a {
     gap: 0.5rem;
   }
 }
+
+.nav-unavailable {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.65rem;
+  color: var(--muted);
+  opacity: 0.7;
+}
+.mobile-brand,
+.mobile-leads {
+  display: none;
+}
+
+@media (max-width: 62rem) {
+  .mobile-brand {
+    display: block;
+  }
+  .mobile-brand .brand {
+    font-size: 0.8rem;
+  }
+  .mobile-brand .brand img {
+    width: 28px;
+    height: 28px;
+  }
+  .mobile-brand small {
+    display: none;
+  }
+}
+@media (max-width: 36rem) {
+  .metrics {
+    gap: 0.6rem;
+  }
+  .metric {
+    padding: 0.65rem 0.75rem;
+  }
+  .metric strong {
+    font-size: 1.6rem;
+  }
+  .metric p {
+    display: none;
+  }
+  .table-scroll {
+    display: none;
+  }
+  .mobile-leads {
+    display: block;
+  }
+  .mobile-leads li {
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 1.15rem;
+    overflow-wrap: anywhere;
+  }
+  .mobile-leads a {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .mobile-leads p {
+    color: var(--muted);
+    margin-top: 0.25rem;
+    font-size: 0.85rem;
+  }
+}

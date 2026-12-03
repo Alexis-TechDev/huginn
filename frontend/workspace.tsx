@@ -1,33 +1,12 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Card, Filter, Metric, Notice, Table } from "./components";
+import { Notice } from "./components";
+import { OverviewPanel } from "./overview";
+import { useWorkspace } from "./workspace-request";
 
-type Lead = {
-  title: string;
-  source: string;
-  score: number;
-  priority: string;
-  status: string;
-  path: string;
-};
-type Overview = {
-  total: number;
-  hot: number;
-  warm: number;
-  followups: number;
-  recent: Lead[];
-};
-type Data = {
-  username: string;
-  workspaces: { key: string; name: string }[];
-  selected: string | null;
-  overview: Overview | null;
-};
-type State =
-  | { kind: "loading" | "expired" | "denied" | "error" }
-  | { kind: "ready"; data: Data };
 type Links = {
   overview: string;
+  timeoutMs?: string;
   crm: string;
   signIn: string;
   signOut: string;
@@ -65,52 +44,15 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
 }
 
 function Workspace({ links }: { links: Links }) {
-  const query = new URLSearchParams(location.search);
-  const [business, setBusiness] = useState(query.get("business") ?? "");
-  const [attempt, setAttempt] = useState(0);
-  const [state, setState] = useState<State>({ kind: "loading" });
-  const [identity, setIdentity] = useState<Pick<
-    Data,
-    "username" | "workspaces"
-  > | null>(null);
-  const [filter, setFilter] = useState("");
+  const { state, identity, switchWorkspace, retry } = useWorkspace(
+    links.overview,
+    links.crm,
+    links.timeoutMs,
+  );
   const drawer = useRef<HTMLDialogElement>(null);
   const csrf = document.querySelector<HTMLMetaElement>(
     'meta[name="csrf-token"]',
   )?.content;
-
-  useEffect(() => {
-    const request = new AbortController();
-    const url = new URL(links.overview, location.origin);
-    if (business) url.searchParams.set("business", business);
-    void (async () => {
-      try {
-        const reply = await fetch(url, {
-          headers: { Accept: "application/json" },
-          credentials: "same-origin",
-          signal: request.signal,
-        });
-        if (request.signal.aborted) return;
-        if (reply.status === 401 || reply.redirected) {
-          setIdentity(null);
-          setState({ kind: "expired" });
-          return;
-        }
-        if (reply.status === 403) {
-          setState({ kind: "denied" });
-          return;
-        }
-        if (!reply.ok) throw new Error("Overview unavailable");
-        const data: Data = await reply.json();
-        if (request.signal.aborted) return;
-        setIdentity({ username: data.username, workspaces: data.workspaces });
-        setState({ kind: "ready", data });
-      } catch {
-        if (!request.signal.aborted) setState({ kind: "error" });
-      }
-    })();
-    return () => request.abort();
-  }, [business, attempt, links.overview]);
 
   useEffect(() => {
     const desktop = matchMedia("(min-width: 62.001rem)");
@@ -121,43 +63,34 @@ function Workspace({ links }: { links: Links }) {
     return () => desktop.removeEventListener("change", closeDrawer);
   }, []);
 
-  const selected =
-    state.kind === "ready" ? (state.data.selected ?? "") : business;
+  const selected = state.kind === "ready" ? state.data.selected : null;
   const current = identity?.workspaces.find((item) => item.key === selected);
-  const scopedLink = (section?: string) => {
-    const params = new URLSearchParams();
-    if (current) params.set("business", current.key);
-    if (section) params.set("section", section);
-    return params.size ? `${links.crm}?${params}` : links.crm;
-  };
-  function switchWorkspace(key: string) {
-    const url = new URL(location.href);
-    if (key) url.searchParams.set("business", key);
-    else url.searchParams.delete("business");
-    history.replaceState(null, "", url);
-    setFilter("");
-    setState({ kind: "loading" });
-    if (key === business) setAttempt((count) => count + 1);
-    setBusiness(key);
-  }
+  const destinations = [
+    ["Pipeline", "Lead management", "leads"],
+    ["Discovery", "Live discovery", "discovery"],
+    ["Approvals", "Approvals", "approvals"],
+    ["Followups", "Follow-ups", "clock"],
+  ] as const;
   const navigation = (
     <nav aria-label="Main navigation" className="navigation">
       <p>Workspace</p>
       <a href={location.pathname + location.search} aria-current="page">
         <Icon name="overview" /> Overview
       </a>
-      <a href={scopedLink("Pipeline")}>
-        <Icon name="leads" /> Lead management
-      </a>
-      <a href={scopedLink("Discovery")}>
-        <Icon name="discovery" /> Live discovery
-      </a>
-      <a href={scopedLink("Approvals")}>
-        <Icon name="approvals" /> Approvals
-      </a>
-      <a href={scopedLink("Followups")}>
-        <Icon name="clock" /> Follow-ups
-      </a>
+      {destinations.map(([section, label, icon]) =>
+        selected ? (
+          <a
+            key={section}
+            href={`${links.crm}?${new URLSearchParams({ business: selected, section })}`}
+          >
+            <Icon name={icon} /> {label}
+          </a>
+        ) : (
+          <span key={section} className="nav-unavailable" aria-disabled="true">
+            <Icon name={icon} /> {label}
+          </span>
+        ),
+      )}
       <p>Automation</p>
       <a href={links.agents}>
         <Icon name="agents" /> Agents
@@ -179,13 +112,6 @@ function Workspace({ links }: { links: Links }) {
     </div>
   );
   const data = state.kind === "ready" ? state.data.overview : null;
-  const rows =
-    data?.recent.filter((lead) =>
-      [lead.title, lead.source, lead.status, lead.priority]
-        .join(" ")
-        .toLowerCase()
-        .includes(filter.trim().toLowerCase()),
-    ) ?? [];
   return (
     <div className="shell">
       <a className="skip" href="#workspace-main">
@@ -217,14 +143,13 @@ function Workspace({ links }: { links: Links }) {
           >
             Menu
           </button>
+          <div className="mobile-brand">{brand}</div>
           <div className="workspace-select">
             <label htmlFor="active-workspace">Workspace</label>
             <select
               id="active-workspace"
-              value={current?.key ?? ""}
-              disabled={
-                !identity?.workspaces.length || state.kind === "loading"
-              }
+              value={selected ?? ""}
+              disabled={!identity?.workspaces.length}
               onChange={(event) => switchWorkspace(event.target.value)}
             >
               {!current && (
@@ -266,8 +191,16 @@ function Workspace({ links }: { links: Links }) {
               <h1>Lead overview</h1>
               <p>Review lead activity and open your existing CRM tools.</p>
             </div>
-            <a className="button primary" href={scopedLink()}>
-              Open existing CRM <span aria-hidden="true">↗</span>
+            <a
+              className="button primary"
+              href={
+                selected
+                  ? `${links.crm}?${new URLSearchParams({ business: selected })}`
+                  : links.crm
+              }
+            >
+              {selected ? "Open workspace CRM" : "Open general CRM"}{" "}
+              <span aria-hidden="true">↗</span>
             </a>
           </div>
           {state.kind === "loading" && (
@@ -291,16 +224,21 @@ function Workspace({ links }: { links: Links }) {
               </button>
             </Notice>
           )}
-          {state.kind === "error" && (
-            <Notice title="Could not load overview" error>
-              <p>Retry the request or open the existing CRM.</p>
-              <button
-                className="button"
-                onClick={() => {
-                  setState({ kind: "loading" });
-                  setAttempt((count) => count + 1);
-                }}
-              >
+          {["error", "network", "timeout", "invalid"].includes(state.kind) && (
+            <Notice
+              title={
+                state.kind === "timeout"
+                  ? "Overview request timed out"
+                  : state.kind === "network"
+                    ? "Network connection failed"
+                    : state.kind === "invalid"
+                      ? "Workspace response could not be verified"
+                      : "Could not load overview"
+              }
+              error
+            >
+              <p>Retry the request or open the general CRM.</p>
+              <button className="button" onClick={retry}>
                 Retry
               </button>
             </Notice>
@@ -310,70 +248,7 @@ function Workspace({ links }: { links: Links }) {
               <p>Ask your administrator to grant business access.</p>
             </Notice>
           )}
-          {data && (
-            <>
-              <div className="metrics grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Metric
-                  label="Total leads"
-                  value={data.total}
-                  detail="Visible in this workspace"
-                />
-                <Metric
-                  label="Hot leads"
-                  value={data.hot}
-                  detail="High-priority records"
-                />
-                <Metric
-                  label="Warm leads"
-                  value={data.warm}
-                  detail="Warm-priority records"
-                />
-                <Metric
-                  label="Follow-ups"
-                  value={data.followups}
-                  detail="Leads with a scheduled date"
-                />
-              </div>
-              <Card>
-                <div className="panel-head">
-                  <div>
-                    <h2>Recent leads</h2>
-                    <p>Newest records in this workspace</p>
-                  </div>
-                  {!!data.recent.length && (
-                    <Filter value={filter} onChange={setFilter} />
-                  )}
-                </div>
-                {rows.length ? (
-                  <Table
-                    headings={["Lead", "Source", "Priority", "Score", "Stage"]}
-                  >
-                    {rows.map((lead) => (
-                      <tr key={lead.path}>
-                        <td>
-                          <a href={lead.path}>
-                            {lead.title || "Untitled lead"}
-                          </a>
-                        </td>
-                        <td>{lead.source}</td>
-                        <td>
-                          <span className="badge">{lead.priority}</span>
-                        </td>
-                        <td>{lead.score}</td>
-                        <td>{lead.status.replaceAll("_", " ")}</td>
-                      </tr>
-                    ))}
-                  </Table>
-                ) : (
-                  <p className="empty" role="status">
-                    {data.recent.length
-                      ? "No recent leads match your filter."
-                      : "No leads yet in this workspace."}
-                  </p>
-                )}
-              </Card>
-            </>
-          )}
+          {data && <OverviewPanel key={selected} data={data} />}
         </main>
       </div>
     </div>
