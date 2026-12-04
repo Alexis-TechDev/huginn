@@ -115,6 +115,95 @@ ActiveRecord::Base.transaction do
     raise "Failed existing Rails navigation #{path}" unless browser.response.ok?
   end
   puts 'PASS existing home, CRM, lead detail, approvals, Agents, Scenarios and Events'
+  crm = '/workspace/devforge/leads'
+  properties_crm = '/workspace/properties/leads'
+  assigned = LeadIntelligence::Lead.find_by!(title: 'Visible assigned lead', user: colleague)
+  other = reviewer.lead_intelligence_leads.find_by!(business: 'properties')
+  detail = ->(lead) do
+    browser.get("#{crm}/#{lead.id}.json")
+    JSON.parse(browser.response.body).fetch('lead')
+  end
+  csrf_token = token
+  patch = ->(path, version, operation, value, token: csrf_token, extras: {}) do
+    browser.patch(path, params: { version: version, operation: operation, edit_value: value }.merge(extras),
+      headers: token ? { 'X-CSRF-Token' => token } : {}, as: :json)
+    browser.response.status
+  end
+  browser.get("#{crm}.json", params: { q: 'visible', priority: 'warm', stage: 'new', sort: 'score' })
+  listing = JSON.parse(browser.response.body)
+  check('CRM scoped search and list allowlist') do
+    browser.response.ok? && listing['total'] == 2 &&
+      listing['leads'].all? { |row| row.keys.sort == %w[id priority received_at score source status title version] }
+  end
+  21.times { |i| fixture_lead(reviewer, 'devforge', "Paged test #{i}") }
+  browser.get("#{crm}.json", params: { q: 'Paged test', page: 2 })
+  listing = JSON.parse(browser.response.body)
+  check('server pagination returns second page and total count') { listing['total'] == 21 && listing['leads'].length == 1 }
+  browser.get("#{crm}.json", params: { sort: 'unexpected', page: 0 })
+  check('invalid list filters rejected') { browser.response.status == 422 }
+  browser.get("#{crm}.json", params: { view: 'board' })
+  check('board uses canonical Rails stages and bounded cards') do
+    columns = JSON.parse(browser.response.body)['columns']
+    columns.map { |c| c['key'] } == LeadIntelligence::Lead::PIPELINE.keys &&
+      columns.first['total'] == 23 && columns.first['leads'].size == 8
+  end
+  own_url = "#{crm}/#{own.id}.json"
+  before = detail.call(own)
+  check('detail preserves original source and evidence') { before['source_url'] == own.source_url && before['evidence'] == own.content }
+  browser.get("#{crm}/#{other.id}.json", params: { business: 'properties' })
+  check('forged cross-business GET is denied') { browser.response.status == 404 }
+  check('forged mutation path denied without membership') do
+    patch.call("#{properties_crm}/#{other.id}.json", before['version'], 'stage', 'qualified') == 403
+  end
+  check('forged mutation record denied in permitted business') do
+    patch.call("#{crm}/#{other.id}.json", before['version'], 'stage', 'qualified') == 404
+  end
+  check('altered mutation body identifiers rejected') do
+    patch.call(own_url, before['version'], 'stage', 'qualified', extras: { business: 'properties', id: other.id }) == 422
+  end
+  check('CRM mutation requires CSRF') { patch.call(own_url, before['version'], 'stage', 'qualified', token: nil) == 422 }
+  check('unrecognized transition rejected') { patch.call(own_url, before['version'], 'stage', 'fabricated') == 422 }
+  check('authorized transition recorded') { patch.call(own_url, before['version'], 'stage', 'qualified') == 200 }
+  check('stale edit conflict leaves first update intact') do
+    patch.call(own_url, before['version'], 'stage', 'converted') == 409 && own.reload.status == 'qualified'
+  end
+  after = detail.call(own)
+  check('attributed human note saved as literal text') do
+    patch.call(own_url, after['version'], 'note', '<b>Synthetic text</b>') == 200 &&
+      detail.call(own)['activity'].first.values_at('kind', 'text', 'by') == ['note', '<b>Synthetic text</b>', reviewer.username]
+  end
+  after = detail.call(own)
+  check('offset follow-up stored as UTC with activity') do
+    patch.call(own_url, after['version'], 'followup', '2030-07-10T09:30:00+01:00') == 200 &&
+      own.reload.next_follow_up_at == Time.utc(2030, 7, 10, 8, 30) &&
+      detail.call(own)['activity'].map { |entry| entry['kind'] } == %w[followup note stage]
+  end
+  after = detail.call(own)
+  check('invalid calendar date rejected and existing follow-up preserved') do
+    patch.call(own_url, after['version'], 'followup', '2030-02-30T09:30:00Z') == 422 &&
+      own.reload.next_follow_up_at == Time.utc(2030, 7, 10, 8, 30)
+  end
+  check('scheduled follow-up can be cleared') do
+    patch.call(own_url, after['version'], 'followup', nil) == 200 && own.reload.next_follow_up_at.nil?
+  end
+  assigned_before = detail.call(assigned)
+  check('manager may edit assigned lead without assuming ownership') do
+    patch.call("#{crm}/#{assigned.id}.json", assigned_before['version'], 'stage', 'qualified') == 200 &&
+      assigned.reload.user_id == colleague.id
+  end
+  current_membership = devforge.memberships.find_by!(user: reviewer)
+  current_membership.update!(role: 'member')
+  check('reviewer downgrade denies assigned mutation') do
+    patch.call("#{crm}/#{assigned.id}.json", assigned_before['version'], 'stage', 'contacted') == 404
+  end
+  current_membership.destroy!
+  check('revocation denies CRM read and write') do
+    browser.get("#{crm}.json")
+    browser.response.status == 403 && patch.call(own_url, after['version'], 'note', 'Denied') == 403
+  end
+  devforge.memberships.create!(user: reviewer, role: 'owner')
+  check('CRM edits did not enqueue external work') { ActiveJob::Base.queue_adapter.enqueued_jobs.empty? }
+
   browser.post('/users/sign_out', params: { _method: 'delete' })
   check('sign-out rejects missing CSRF token') { browser.response.status == 422 }
   overview(browser)
@@ -123,6 +212,8 @@ ActiveRecord::Base.transaction do
   check('native sign-out accepts Rails CSRF token') { browser.response.redirect? }
   overview(browser)
   check('subsequent data request returns session-expired status') { browser.response.status == 401 }
+  browser.get("#{crm}.json")
+  check('CRM endpoint rejects a signed-out session') { browser.response.status == 401 }
 
   raise ActiveRecord::Rollback
 end

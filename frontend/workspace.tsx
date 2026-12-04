@@ -1,6 +1,7 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Notice } from "./components";
+import { Crm } from "./crm";
 import { OverviewPanel } from "./overview";
 import { useWorkspace } from "./workspace-request";
 
@@ -8,6 +9,7 @@ type Links = {
   overview: string;
   timeoutMs?: string;
   crm: string;
+  leads?: string;
   signIn: string;
   signOut: string;
   account: string;
@@ -65,8 +67,23 @@ function Workspace({ links }: { links: Links }) {
 
   const selected = state.kind === "ready" ? state.data.selected : null;
   const current = identity?.workspaces.find((item) => item.key === selected);
+  const query = new URLSearchParams(location.search);
+  const requestedPage = query.get("page");
+  const page =
+    links.leads &&
+    (requestedPage === "leads" ||
+      requestedPage === "pipeline" ||
+      requestedPage === "lead")
+      ? requestedPage
+      : null;
+  const workspacePath = (target?: string) =>
+    `${location.pathname}?${new URLSearchParams({
+      ...(selected ? { business: selected } : {}),
+      ...(target ? { page: target } : {}),
+    })}`;
   const destinations = [
     ["Pipeline", "Lead management", "leads"],
+    ...(links.leads ? ([["Board", "Sales pipeline", "leads"]] as const) : []),
     ["Discovery", "Live discovery", "discovery"],
     ["Approvals", "Approvals", "approvals"],
     ["Followups", "Follow-ups", "clock"],
@@ -74,14 +91,24 @@ function Workspace({ links }: { links: Links }) {
   const navigation = (
     <nav aria-label="Main navigation" className="navigation">
       <p>Workspace</p>
-      <a href={location.pathname + location.search} aria-current="page">
+      <a href={workspacePath()} aria-current={page ? undefined : "page"}>
         <Icon name="overview" /> Overview
       </a>
       {destinations.map(([section, label, icon]) =>
         selected ? (
           <a
             key={section}
-            href={`${links.crm}?${new URLSearchParams({ business: selected, section })}`}
+            href={
+              links.leads && (section === "Pipeline" || section === "Board")
+                ? workspacePath(section === "Board" ? "pipeline" : "leads")
+                : `${links.crm}?${new URLSearchParams({ business: selected, section })}`
+            }
+            aria-current={
+              (page === "pipeline" && section === "Board") ||
+              ((page === "leads" || page === "lead") && section === "Pipeline")
+                ? "page"
+                : undefined
+            }
           >
             <Icon name={icon} /> {label}
           </a>
@@ -150,7 +177,9 @@ function Workspace({ links }: { links: Links }) {
               id="active-workspace"
               value={selected ?? ""}
               disabled={!identity?.workspaces.length}
-              onChange={(event) => switchWorkspace(event.target.value)}
+              onChange={(event) =>
+                switchWorkspace(event.target.value, page === "lead")
+              }
             >
               {!current && (
                 <option value="" disabled>
@@ -188,8 +217,18 @@ function Workspace({ links }: { links: Links }) {
           <div className="page-head">
             <div>
               <p className="eyebrow">{current?.name ?? "Business workspace"}</p>
-              <h1>Lead overview</h1>
-              <p>Review lead activity and open your existing CRM tools.</p>
+              <h1>
+                {page === "lead"
+                  ? "Lead profile"
+                  : page === "pipeline"
+                    ? "Sales pipeline"
+                    : page === "leads"
+                      ? "Lead management"
+                      : "Lead overview"}
+              </h1>
+              {!page && (
+                <p>Review lead activity and open your existing CRM tools.</p>
+              )}
             </div>
             <a
               className="button primary"
@@ -248,7 +287,24 @@ function Workspace({ links }: { links: Links }) {
               <p>Ask your administrator to grant business access.</p>
             </Notice>
           )}
-          {data && <OverviewPanel key={selected} data={data} />}
+          {data && selected && page && links.leads ? (
+            <Crm
+              key={`${selected}:${page}:${query.get("id")}`}
+              business={selected}
+              endpoint={links.leads.replace(
+                "__business__",
+                encodeURIComponent(selected),
+              )}
+              timeoutMs={links.timeoutMs}
+              csrf={csrf}
+              crm={links.crm}
+              page={page}
+              id={query.get("id")}
+              signIn={links.signIn}
+            />
+          ) : (
+            data && <OverviewPanel key={selected} data={data} />
+          )}
         </main>
       </div>
     </div>

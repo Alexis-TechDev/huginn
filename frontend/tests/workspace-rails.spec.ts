@@ -1,9 +1,10 @@
 import { test, expect as browserExpect } from "@playwright/test";
+import { mkdirSync } from "node:fs";
 
 test("real Rails workspace, two scoped businesses, lead navigation and sign-out", async ({
   page,
 }) => {
-  test.setTimeout(90000);
+  test.setTimeout(150000);
   const expect = browserExpect.configure({ timeout: 20000 });
   const base = process.env.DFS_BROWSER_URL;
   test.skip(!base, "Requires the isolated Rails browser fixture runner");
@@ -71,6 +72,120 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   await expect(
     page.getByRole("heading", { name: "Outreach approvals" }),
   ).toBeVisible();
+  await page.goto(base + "/workspace?business=properties");
+  await page
+    .getByRole("link", { name: "Lead management", exact: true })
+    .click();
+  await expect(
+    page.getByRole("link", { name: "Browser fixture properties" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Browser fixture devforge" }),
+  ).toHaveCount(0);
+  await page.getByLabel("Search leads").fill("no matches");
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("No leads match these filters.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+  await page.getByRole("link", { name: "Browser fixture properties" }).click();
+  await expect(
+    page.getByText("Synthetic properties request", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Open original source" }),
+  ).toHaveAttribute("href", "https://example.test/fixture");
+  await page.getByLabel("Human note").fill("Synthetic internal browser note");
+  await page.getByRole("button", { name: "Add internal note" }).click();
+  await expect(
+    page.getByText("Internal note added.", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Synthetic internal browser note", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Follow-up date and time").fill("2030-07-10T09:30");
+  await page.getByRole("button", { name: "Save follow-up" }).click();
+  await expect(
+    page.getByText("Follow-up updated.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Pipeline board" }).click();
+  const stage = page.getByLabel("Move stage for Browser fixture properties");
+  await expect(stage).toBeVisible();
+  await stage.focus();
+  await stage.press("ArrowDown");
+  await expect(stage).toHaveValue("qualified");
+  await page.getByRole("button", { name: "Move", exact: true }).press("Enter");
+  await expect(page.getByText("Stage updated.", { exact: true })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Pipeline columns" })
+      .getByRole("link", { name: "Browser fixture properties" }),
+  ).toBeVisible();
+
+  await page
+    .getByRole("region", { name: "Qualified stage", exact: true })
+    .getByRole("link", { name: "Browser fixture properties" })
+    .dragTo(page.getByRole("region", { name: "Contacted stage", exact: true }));
+  await expect(
+    page
+      .getByRole("region", { name: "Contacted stage", exact: true })
+      .getByRole("link", { name: "Browser fixture properties" }),
+  ).toBeVisible();
+
+  mkdirSync(".tmp/phase4b2-screenshots", { recursive: true });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.screenshot({
+    path: ".tmp/phase4b2-screenshots/pipeline-1440.png",
+    fullPage: true,
+  });
+  await page.getByRole("link", { name: "Lead list", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Browser fixture properties" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 768, height: 960 });
+  await page.screenshot({
+    path: ".tmp/phase4b2-screenshots/leads-768.png",
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect(
+    page.locator(".mobile-leads").getByText(/Score 65/),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.screenshot({
+    path: ".tmp/phase4b2-screenshots/leads-390.png",
+    fullPage: true,
+  });
+  expect(cspViolations).toEqual([]);
+  await page.goto(base + "/workspace?business=devforge&page=leads");
+  const devforgeLeadPath = await page
+    .getByRole("link", { name: "Browser fixture devforge" })
+    .getAttribute("href");
+  const leadId = new URL(devforgeLeadPath!, base).searchParams.get("id");
+  const editUrl = base + "/workspace/devforge/leads/" + leadId + ".json";
+  const snapshot = await (await page.request.get(editUrl)).json();
+  const csrf = await page
+    .locator('meta[name="csrf-token"]')
+    .getAttribute("content");
+  const competing = await Promise.all(
+    ["qualified", "contacted"].map((stage) =>
+      page.request.patch(editUrl, {
+        headers: { "X-CSRF-Token": csrf! },
+        data: {
+          operation: "stage",
+          edit_value: stage,
+          version: snapshot.lead.version,
+        },
+      }),
+    ),
+  );
+  expect(competing.map((reply) => reply.status()).sort()).toEqual([200, 409]);
+  const completed = await (await page.request.get(editUrl)).json();
+  expect(
+    completed.lead.activity.filter(
+      (entry: { kind: string }) => entry.kind === "stage",
+    ),
+  ).toHaveLength(1);
   await page.goto(base + "/workspace?business=properties");
   await page.locator("summary").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

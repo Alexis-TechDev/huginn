@@ -61,3 +61,7 @@ Added the opt-in `/workspace` React/TypeScript/Tailwind shell with responsive na
 ## Phase 4B.1 · Foundation corrections
 
 The workspace validates responses before rendering and confirms business scope before enabling CRM links. It supports browser history and bounded request recovery, enforces a workspace CSP, and shows denser mobile lead rows. See the [foundation corrections report](PHASE_4B1_FOUNDATION_CORRECTIONS_REPORT.md) for test and screenshot evidence. Phase 4B.2 awaits architectural approval.
+
+## Phase 4B.2 · CRM and sales pipeline
+
+Added server-paginated lead management, the existing-stage pipeline and lead profiles in the Rails-hosted workspace. Supports attributed internal notes, timezone-aware follow-ups and version-checked stage updates. The isolated Rails and browser tests passed, including competing writes and isolation. See the [Phase 4B.2 report](PHASE_4B2_CRM_PIPELINE_REPORT.md). Phase 4B.3 awaits architectural approval.

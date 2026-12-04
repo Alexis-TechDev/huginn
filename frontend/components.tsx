@@ -69,17 +69,14 @@ export function Filter({
 export function Table({
   headings,
   children,
+  label = "Recent leads table",
 }: {
   headings: string[];
+  label?: string;
   children: ReactNode;
 }) {
   return (
-    <div
-      className="table-scroll"
-      tabIndex={0}
-      role="region"
-      aria-label="Recent leads table"
-    >
+    <div className="table-scroll" tabIndex={0} role="region" aria-label={label}>
       <table>
         <thead>
           <tr>

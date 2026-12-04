@@ -12,6 +12,7 @@
   <body class="workspace-page">
     <div id="workspace" data-overview="<%= workspace_overview_path(format: :json) %>"
       data-timeout-ms="<%= ENV.fetch('DFS_WORKSPACE_TIMEOUT_MS', '15000') %>"
+      data-leads="<%= workspace_leads_path(business: "__business__", format: nil) %>"
       data-crm="<%= lead_intelligence_index_path %>" data-sign-in="<%= new_user_session_path %>"
       data-sign-out="<%= destroy_user_session_path %>" data-account="<%= edit_user_registration_path %>"
       data-agents="<%= agents_path %>" data-scenarios="<%= scenarios_path %>" data-events="<%= events_path %>">

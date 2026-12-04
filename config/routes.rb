@@ -131,5 +131,8 @@ Rails.application.routes.draw do
   get "/about" => "home#about"
   get 'workspace', to: 'workspace#show', as: :workspace
   get 'workspace/overview', to: 'workspace#overview', defaults: { format: :json }, as: :workspace_overview
+  scope 'workspace/:business', defaults: { format: :json } do
+    resources :leads, controller: 'workspace_leads', as: :workspace_leads, only: [:index, :show, :update]
+  end
   root 'lead_intelligence#index'
 end

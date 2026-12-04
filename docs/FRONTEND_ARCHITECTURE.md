@@ -40,4 +40,8 @@ Use a loopback-only isolated Rails server with compiled assets, production CSRF 
 
 ## Phase 4B handoff
 
-Extend page-specific contracts only as feature screens are implemented. Preserve business and per-record permissions on each endpoint. The V2 filters currently operate on the eight returned rows. Full search, pagination, pipeline actions, timelines, source activity, integration diagnostics and charts need separately scoped backend and UI work. Existing CRM links serve those workflows during Phase 4A. Maintain the existing release gates for mailbox ingestion, delivery and Sellbird.
+Extend page-specific contracts only as feature screens are implemented. Preserve business and per-record permissions on each endpoint. The V2 filters currently operate on the eight returned rows. Phase 4B.2 provides server-side search and pagination, pipeline actions and a profile activity view. Source activity, integration diagnostics and additional charts need separately scoped work. Maintain the existing release gates for mailbox ingestion, delivery and Sellbird.
+
+## Phase 4B.2 CRM contracts
+
+Workspace navigation opens the lead list, pipeline and profile via the workspace shell. React uses bounded JSON requests to `/workspace/:business/leads` and its member route. Rails authorizes the route business and lead independently of the browser selection. The browser validates response scope and shape and sends the session CSRF token with a version on mutations. Under row locks the server compares that version and records the change with attributed activity in the existing review notes. See the [CRM and pipeline report](PHASE_4B2_CRM_PIPELINE_REPORT.md).

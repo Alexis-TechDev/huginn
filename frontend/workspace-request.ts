@@ -120,6 +120,15 @@ function updateUrl(key: string, replace = false) {
   }
 }
 
+export function workspaceDeadline(timeoutMs?: string) {
+  const configured = Number(timeoutMs);
+  return Number.isInteger(configured) &&
+    configured >= 100 &&
+    configured <= 120000
+    ? configured
+    : 15000;
+}
+
 export function useWorkspace(
   endpoint: string,
   crm: string,
@@ -132,11 +141,7 @@ export function useWorkspace(
   }));
   const [state, setState] = useState<State>({ kind: "loading" });
   const [identity, setIdentity] = useState<Identity | null>(null);
-  const configured = Number(timeoutMs);
-  const deadline =
-    Number.isInteger(configured) && configured >= 100 && configured <= 120000
-      ? configured
-      : 15000;
+  const deadline = workspaceDeadline(timeoutMs);
 
   function load(key: string) {
     setState({ kind: "loading" });
@@ -207,7 +212,14 @@ export function useWorkspace(
   return {
     state,
     identity,
-    switchWorkspace(key: string) {
+    switchWorkspace(key: string, leaveDetail = false) {
+      if (leaveDetail) {
+        const url = new URL(location.href);
+        url.searchParams.set("page", "leads");
+        url.searchParams.delete("id");
+        url.searchParams.set("business", key);
+        history.pushState(null, "", url);
+      }
       updateUrl(key);
       load(key);
     },
