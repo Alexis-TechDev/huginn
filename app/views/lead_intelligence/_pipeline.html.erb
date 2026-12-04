@@ -30,7 +30,7 @@
           <% cards = @leads.select { |lead| statuses.include?(lead.status) } %>
           <% if cards.empty? %><p class="lane-empty">No leads on this page</p><% end %>
           <% cards.each do |lead| %>
-            <article class="pipeline-card <%= 'is-current' if @selected_lead&.id == lead.id %>" data-lead-update="<%= lead_intelligence_path(lead,business:lead.business) %>">
+            <article class="pipeline-card <%= 'is-current' if @selected_lead&.id == lead.id %>" data-lead-update="<%= lead_intelligence_path(lead,business:lead.business) %>" data-lead-version="<%= lead.crm_version %>">
               <div class="rowline"><div class="card-business"><%= lead.business_record&.name %></div><span class="pill <%= lead.priority %>"><%= lead.priority.humanize %></span></div>
               <h3><%= link_to lead.title.presence || lead.content.truncate(85),lead_intelligence_index_path(query.merge(section:'Pipeline',lead_id:lead.id)),aria:{current:('true' if @selected_lead&.id == lead.id)} %></h3>
               <div class="card-meta"><span>Intent <strong><%= lead.score %>/100</strong></span><time datetime="<%= lead.created_at.iso8601 %>"><%= lead.created_at.to_fs(:short) %></time></div>

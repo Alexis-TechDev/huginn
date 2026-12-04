@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 type Lead = {
   title: string | null;
@@ -135,6 +136,7 @@ export function useWorkspace(
   timeoutMs?: string,
 ) {
   const sequence = useRef(0);
+  const expired = useRef(false);
   const [request, setRequest] = useState(() => ({
     key: requestedBusiness(),
     id: 0,
@@ -144,14 +146,31 @@ export function useWorkspace(
   const deadline = workspaceDeadline(timeoutMs);
 
   function load(key: string) {
+    if (expired.current) return;
     setState({ kind: "loading" });
     setRequest({ key, id: ++sequence.current });
   }
 
   useEffect(() => {
     const synchronize = () => load(requestedBusiness());
+    function discard() {
+      ++sequence.current;
+      flushSync(() => {
+        setIdentity(null);
+        setState({ kind: expired.current ? "expired" : "loading" });
+      });
+    }
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) synchronize();
+    };
     window.addEventListener("popstate", synchronize);
-    return () => window.removeEventListener("popstate", synchronize);
+    window.addEventListener("pagehide", discard);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("popstate", synchronize);
+      window.removeEventListener("pagehide", discard);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
 
   useEffect(() => {
@@ -176,6 +195,7 @@ export function useWorkspace(
         });
         if (!current()) return;
         if (reply.status === 401 || reply.redirected) {
+          expired.current = true;
           setIdentity(null);
           setState({ kind: "expired" });
         } else if (reply.status === 403) {
@@ -212,12 +232,36 @@ export function useWorkspace(
   return {
     state,
     identity,
+    handleCrmDenial(reason: "expired" | "http_403") {
+      ++sequence.current;
+      setIdentity(null);
+      if (reason === "expired") {
+        expired.current = true;
+        setState({ kind: "expired" });
+        return;
+      }
+      const url = new URL(location.href);
+      url.searchParams.set("page", "leads");
+      for (const param of ["id", "q", "priority", "stage", "sort", "lead_page"])
+        url.searchParams.delete(param);
+      history.replaceState(history.state, "", url);
+      load(requestedBusiness());
+    },
     switchWorkspace(key: string, leaveDetail = false) {
-      if (leaveDetail) {
+      if (key !== requestedBusiness() || leaveDetail) {
         const url = new URL(location.href);
-        url.searchParams.set("page", "leads");
-        url.searchParams.delete("id");
-        url.searchParams.set("business", key);
+        for (const param of [
+          "id",
+          "q",
+          "priority",
+          "stage",
+          "sort",
+          "lead_page",
+        ])
+          url.searchParams.delete(param);
+        if (leaveDetail) url.searchParams.set("page", "leads");
+        if (key) url.searchParams.set("business", key);
+        else url.searchParams.delete("business");
         history.pushState(null, "", url);
       }
       updateUrl(key);

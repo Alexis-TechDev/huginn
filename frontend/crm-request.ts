@@ -17,6 +17,7 @@ export type Detail = Lead & {
   evidence: string;
   intent: string | null;
   qualification: Record<string, string | number>;
+  recorded_location?: string | null;
   owner: string;
   reviewer: string;
   followup_at: string | null;
@@ -93,6 +94,8 @@ export function parseCrm(
       ![row.evidence, row.owner, row.reviewer].every(str) ||
       !nullable(row.intent) ||
       !nullable(row.followup_at) ||
+      (row.recorded_location !== undefined &&
+        !nullable(row.recorded_location)) ||
       !object(row.qualification) ||
       !Object.values(row.qualification).every(
         (v) => str(v) || typeof v === "number",
@@ -159,9 +162,17 @@ export async function crmRequest(
     if (!response.ok) throw new Error(`http_${response.status}`);
     return (await response.json()) as unknown;
   } catch (error) {
+    if (crmAccessFailure(error)) throw error;
     if (deadline.aborted && !signal.aborted) throw new Error("timeout");
     throw error;
   }
+}
+
+export function crmAccessFailure(error: unknown) {
+  const code = error instanceof Error ? error.message : "";
+  if (code === "expired" || code === "http_403" || code === "http_404")
+    return code;
+  return null;
 }
 
 export function crmError(error: unknown) {

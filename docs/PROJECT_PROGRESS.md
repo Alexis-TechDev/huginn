@@ -65,3 +65,7 @@ The workspace validates responses before rendering and confirms business scope b
 ## Phase 4B.2 · CRM and sales pipeline
 
 Added server-paginated lead management, the existing-stage pipeline and lead profiles in the Rails-hosted workspace. Supports attributed internal notes, timezone-aware follow-ups and version-checked stage updates. The isolated Rails and browser tests passed, including competing writes and isolation. See the [Phase 4B.2 report](PHASE_4B2_CRM_PIPELINE_REPORT.md). Phase 4B.3 awaits architectural approval.
+
+## Phase 4B.2.1 · CRM integrity and security hardening
+
+Legacy and V2 CRM writes check the same version under the current business, membership and lead locks. Authorization failures purge protected frontend data. The phase also preserves independent drafts, validates follow-up instants, counts pipeline records by lane eligibility and displays source and AI-inferred locations separately. See the [integrity report](PHASE_4B21_CRM_INTEGRITY_REPORT.md) for verification evidence and remaining production gates. Phase 4B.3 awaits focused independent approval.

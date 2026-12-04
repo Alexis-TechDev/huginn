@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Card, Notice, Table } from "./components";
 import {
+  crmAccessFailure,
   crmError,
   crmRequest,
   parseCrm,
@@ -22,6 +23,7 @@ type Props = {
   page: Destination;
   id: string | null;
   signIn: string;
+  onDenial: (reason: "expired" | "http_403") => void;
 };
 const display = (value: string) => value.replaceAll("_", " ");
 const title = (lead: Lead) => lead.title || "Untitled lead";
@@ -39,6 +41,28 @@ function localInput(value: string | null) {
   return new Date(time.getTime() - time.getTimezoneOffset() * 60_000)
     .toISOString()
     .slice(0, 16);
+}
+
+function followupInstant(value: string) {
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return;
+  const time = new Date(value);
+  if (
+    !Number.isFinite(time.getTime()) ||
+    localInput(time.toISOString()) !== value
+  )
+    return;
+  // A clock change can map the same wall time to two different instants.
+  for (const shift of [-86_400_000, 86_400_000]) {
+    const offset = new Date(time.getTime() + shift).getTimezoneOffset();
+    const difference = (offset - time.getTimezoneOffset()) * 60_000;
+    if (
+      difference &&
+      localInput(new Date(time.getTime() + difference).toISOString()) === value
+    )
+      return;
+  }
+  if (time.getUTCFullYear() < 1 || time.getUTCFullYear() > 9999) return;
+  return time.toISOString().replace(".000Z", "Z");
 }
 
 function StageForm({
@@ -161,9 +185,23 @@ function LeadProfile({
 }: {
   lead: Detail;
   disabled: boolean;
-  save: (lead: Lead, operation: Operation, value: string | null) => void;
+  save: (
+    lead: Lead,
+    operation: Operation,
+    value: string | null,
+  ) => Promise<boolean>;
 }) {
   const [dateError, setDateError] = useState(false);
+  const [stageReset, setStageReset] = useState(0);
+  const [followup, setFollowup] = useState<{
+    value: string;
+    baseline: string | null;
+  } | null>(null);
+  const [note, setNote] = useState("");
+  const noteBytes = new TextEncoder().encode(note).length;
+  async function saveFollowup(value: string | null) {
+    if (await save(lead, "followup", value)) setFollowup(null);
+  }
   return (
     <div className="crm-profile">
       <Card className="crm-section">
@@ -200,12 +238,25 @@ function LeadProfile({
               <dd>{lead.intent}</dd>
             </div>
           )}
-          {Object.entries(lead.qualification).map(([name, value]) => (
-            <div key={name}>
-              <dt>{display(name)}</dt>
-              <dd>{value}</dd>
+          {lead.recorded_location && (
+            <div>
+              <dt>Recorded location</dt>
+              <dd>{lead.recorded_location}</dd>
             </div>
-          ))}
+          )}
+          {Object.entries(lead.qualification)
+            .filter(
+              ([name, value]) =>
+                name !== "location" || value !== lead.recorded_location,
+            )
+            .map(([name, value]) => (
+              <div key={name}>
+                <dt>
+                  {name === "location" ? "Inferred location" : display(name)}
+                </dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
         </dl>
         <h3>Original evidence</h3>
         <p className="crm-evidence">{lead.evidence}</p>
@@ -216,10 +267,14 @@ function LeadProfile({
       <Card className="crm-section">
         <h2>Stage and follow-up</h2>
         <StageForm
+          key={stageReset}
           lead={lead}
           stages={lead.stages}
           disabled={disabled}
-          save={(value) => save(lead, "stage", value)}
+          save={async (value) => {
+            if (await save(lead, "stage", value))
+              setStageReset((current) => current + 1);
+          }}
         />
         <p>
           Follow-up: {date(lead.followup_at)}{" "}
@@ -235,16 +290,13 @@ function LeadProfile({
             const value = String(
               new FormData(event.currentTarget).get("date") || "",
             );
-            const parsed = new Date(value);
-            if (
-              !Number.isFinite(parsed.getTime()) ||
-              localInput(parsed.toISOString()) !== value
-            ) {
+            const instant = followupInstant(value);
+            if (!instant) {
               setDateError(true);
               return;
             }
             setDateError(false);
-            save(lead, "followup", parsed.toISOString().replace(".000Z", "Z"));
+            void saveFollowup(instant);
           }}
         >
           <label>
@@ -253,7 +305,13 @@ function LeadProfile({
               type="datetime-local"
               name="date"
               required
-              defaultValue={localInput(lead.followup_at)}
+              value={followup?.value ?? localInput(lead.followup_at)}
+              onChange={(event) =>
+                setFollowup({
+                  value: event.target.value,
+                  baseline: followup ? followup.baseline : lead.followup_at,
+                })
+              }
               disabled={disabled}
             />
           </label>
@@ -261,7 +319,15 @@ function LeadProfile({
             Time zone: {Intl.DateTimeFormat().resolvedOptions().timeZone}
           </small>
           {dateError && (
-            <p role="alert">Choose a valid time in your time zone.</p>
+            <p role="alert">
+              Choose a valid, unambiguous time in your time zone.
+            </p>
+          )}
+          {followup && followup.baseline !== lead.followup_at && (
+            <p role="status">
+              The saved follow-up changed. Review the current time before saving
+              your draft.
+            </p>
           )}
           <div className="crm-actions">
             <button className="button" disabled={disabled}>
@@ -272,7 +338,7 @@ function LeadProfile({
                 type="button"
                 className="button"
                 disabled={disabled}
-                onClick={() => save(lead, "followup", null)}
+                onClick={() => void saveFollowup(null)}
               >
                 Clear
               </button>
@@ -284,11 +350,14 @@ function LeadProfile({
         <h2>Activity and internal notes</h2>
         <form
           className="crm-edit"
-          onSubmit={(event) => {
+          onSubmit={async (event) => {
             event.preventDefault();
-            const text = new FormData(event.currentTarget).get("note");
-            if (typeof text === "string" && text.trim())
-              save(lead, "note", text);
+            if (
+              note.trim() &&
+              noteBytes <= 4000 &&
+              (await save(lead, "note", note))
+            )
+              setNote("");
           }}
         >
           <label>
@@ -296,12 +365,21 @@ function LeadProfile({
             <textarea
               name="note"
               rows={3}
-              maxLength={4000}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              aria-describedby="crm-note-bytes"
+              aria-invalid={noteBytes > 4000}
               required
               disabled={disabled}
             />
           </label>
-          <button className="button primary" disabled={disabled}>
+          <small id="crm-note-bytes">
+            {noteBytes.toLocaleString()} of 4,000 bytes
+          </small>
+          <button
+            className="button primary"
+            disabled={disabled || noteBytes > 4000}
+          >
             Add internal note
           </button>
         </form>
@@ -314,7 +392,9 @@ function LeadProfile({
                     ? "Human note"
                     : entry.kind === "stage"
                       ? "Stage change"
-                      : "Follow-up change"}
+                      : entry.kind === "approval"
+                        ? "Draft approval"
+                        : "Follow-up change"}
                 </strong>
                 <p>{entry.text}</p>
                 <small>
@@ -340,12 +420,20 @@ export function Crm({
   page,
   id,
   signIn,
+  onDenial,
 }: Props) {
   const [filters, setFilters] = useState(() => {
-    const stage = new URLSearchParams(location.search).get("stage");
-    return new URLSearchParams(stage ? { stage } : {});
+    const values = new URLSearchParams(location.search);
+    return new URLSearchParams(
+      Array.from(values).filter(([key]) =>
+        ["q", "priority", "stage", "sort"].includes(key),
+      ),
+    );
   });
-  const [number, setNumber] = useState(1);
+  const [number, setNumber] = useState(() => {
+    const value = Number(new URLSearchParams(location.search).get("lead_page"));
+    return Number.isInteger(value) && value >= 1 && value <= 10000 ? value : 1;
+  });
   const [refresh, setRefresh] = useState(0);
   const [options, setOptions] = useState<Pick<
     List,
@@ -361,6 +449,10 @@ export function Crm({
     error: boolean;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const [denied, setDenied] = useState<string | null>(null);
+  const accessLost = useRef(false);
+  const reading = useRef<AbortController | null>(null);
   const writing = useRef<AbortController | null>(null);
   const [dragged, setDragged] = useState<Lead | null>(null);
   const args = new URLSearchParams(filters);
@@ -369,35 +461,88 @@ export function Crm({
   const url =
     page === "lead" ? `${endpoint}/${id}.json` : `${endpoint}.json?${args}`;
   const request = `${url}#${refresh}`;
+
+  function handleAccessFailure(error: unknown) {
+    const failure = crmAccessFailure(error);
+    if (!failure) return false;
+    accessLost.current = true;
+    reading.current?.abort();
+    writing.current?.abort();
+    setResult(null);
+    setOptions(null);
+    setDragged(null);
+    setFeedback(null);
+    setPending(false);
+    setDenied(crmError(error));
+    if (failure !== "http_404") onDenial(failure);
+    return true;
+  }
+
   useEffect(() => {
+    if (accessLost.current) return;
     const controller = new AbortController();
+    reading.current = controller;
     if (page === "lead" && !/^\d+$/.test(id || "")) {
       setResult({ request, error: "This lead is unavailable." });
       return;
     }
     void crmRequest(url, timeoutMs, controller.signal)
       .then((payload) => {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || accessLost.current) return;
         const data = parseCrm(payload, business, page, crm, id);
         if ("priorities" in data)
           setOptions({ stages: data.stages, priorities: data.priorities });
         setResult({ request, data });
+        if (conflict)
+          setFeedback({
+            text: "Current CRM data loaded. Review the saved values before resubmitting any draft.",
+            error: false,
+          });
+        setConflict(false);
       })
       .catch((error) => {
-        if (!controller.signal.aborted)
-          setResult({ request, error: crmError(error) });
+        if (!controller.signal.aborted && !handleAccessFailure(error)) {
+          setResult((previous) => ({
+            request,
+            data: page === "lead" ? previous?.data : undefined,
+            error: crmError(error),
+          }));
+        }
       });
     return () => controller.abort();
   }, [url, request, business, page, crm, id, timeoutMs]);
   useEffect(() => () => writing.current?.abort(), []);
+  function applyListState(values: URLSearchParams, pageNumber: number) {
+    const query = new URLSearchParams({
+      business,
+      page,
+      ...Object.fromEntries(values),
+    });
+    if (pageNumber > 1) query.set("lead_page", String(pageNumber));
+    history.replaceState(history.state, "", `${location.pathname}?${query}`);
+    setNumber(pageNumber);
+    setFilters(values);
+  }
   function href(target: Destination, lead?: Lead, stage?: string) {
-    return `${location.pathname}?${new URLSearchParams({ business, page: target, ...(lead ? { id: lead.id } : {}), ...(stage ? { stage } : {}) })}`;
+    const keepList = !stage && page !== "pipeline" && target !== "pipeline";
+    const params = new URLSearchParams({
+      business,
+      page: target,
+      ...(lead ? { id: lead.id } : {}),
+      ...(stage ? { stage } : {}),
+    });
+    if (keepList) {
+      filters.forEach((value, key) => params.set(key, value));
+      if (number > 1) params.set("lead_page", String(number));
+    }
+    return `${location.pathname}?${params}`;
   }
   function reload() {
     setRefresh((value) => value + 1);
   }
   async function save(lead: Lead, operation: Operation, value: string | null) {
-    if (!csrf || writing.current) return;
+    if (!csrf || writing.current || conflict || accessLost.current)
+      return false;
     const controller = new AbortController();
     writing.current = controller;
     setPending(true);
@@ -417,7 +562,7 @@ export function Crm({
           }),
         },
       );
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || accessLost.current) return false;
       const detail = parseCrm(payload, business, "lead", crm, lead.id);
       if (page === "lead") setResult({ request, data: detail });
       else reload();
@@ -430,9 +575,17 @@ export function Crm({
               : "Follow-up updated.",
         error: false,
       });
+      return true;
     } catch (error) {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted && !handleAccessFailure(error)) {
+        if (error instanceof Error && error.message === "http_409") {
+          reading.current?.abort();
+          setDragged(null);
+          setConflict(true);
+        }
         setFeedback({ text: crmError(error), error: true });
+      }
+      return false;
     } finally {
       writing.current = null;
       if (!controller.signal.aborted) setPending(false);
@@ -440,7 +593,18 @@ export function Crm({
   }
 
   const active = result?.request === request ? result : null;
-  const data = active?.data;
+  const data = active?.error ? undefined : active?.data;
+  const profile =
+    result?.data && "evidence" in result.data ? result.data : null;
+  const disabled = pending || conflict || !csrf;
+  if (denied)
+    return (
+      <Notice title={denied} error>
+        <a className="button" href={href("leads")}>
+          Open lead list
+        </a>
+      </Notice>
+    );
   return (
     <div className="crm-layout">
       <div className="crm-actions">
@@ -465,10 +629,7 @@ export function Crm({
             key={filters.toString()}
             options={options}
             values={filters}
-            apply={(values) => {
-              setNumber(1);
-              setFilters(values);
-            }}
+            apply={(values) => applyListState(values, 1)}
           />
         </Card>
       )}
@@ -505,93 +666,99 @@ export function Crm({
           </div>
         </Notice>
       )}
-      {data && "evidence" in data && (
-        <LeadProfile
-          key={data.version}
-          lead={data}
-          disabled={pending || !csrf}
-          save={save}
-        />
+      {profile && (
+        <div hidden={!data || conflict}>
+          <LeadProfile
+            lead={profile}
+            disabled={disabled || !data}
+            save={save}
+          />
+        </div>
       )}
       {data && "columns" in data && (
-        <div
-          className="crm-board"
-          tabIndex={0}
-          role="region"
-          aria-label="Pipeline columns"
-        >
-          {data.columns.map((column) => (
-            <section
-              className={`panel crm-lane${dragged && !pending ? " drop-ready" : ""}`}
-              aria-label={`${column.label} stage`}
-              key={column.key}
-              onDragOver={(event) => {
-                if (dragged && !pending && csrf) {
+        <>
+          <p role="status">
+            {data.total} {data.total === 1 ? "lead" : "leads"} in the pipeline
+          </p>
+          <div
+            className="crm-board"
+            tabIndex={0}
+            role="region"
+            aria-label="Pipeline columns"
+          >
+            {data.columns.map((column) => (
+              <section
+                className={`panel crm-lane${dragged && !disabled ? " drop-ready" : ""}`}
+                aria-label={`${column.label} stage`}
+                key={column.key}
+                onDragOver={(event) => {
+                  if (dragged && !disabled) {
+                    event.preventDefault();
+                    event.dataTransfer.dropEffect = "move";
+                  }
+                }}
+                onDrop={(event) => {
+                  if (!dragged || disabled) return;
                   event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                }
-              }}
-              onDrop={(event) => {
-                if (!dragged || pending || !csrf) return;
-                event.preventDefault();
-                const target = data.stages.find(
-                  (stage) => stage.key === column.key,
-                );
-                setDragged(null);
-                if (
-                  target &&
-                  !column.leads.some((row) => row.id === dragged.id)
-                ) {
-                  void save(dragged, "stage", target.status);
-                }
-              }}
-            >
-              <h2>
-                {column.label} <span className="badge">{column.total}</span>
-              </h2>
-              {column.leads.length === 0 && <p>No leads in this stage.</p>}
-              {column.leads.map((lead) => (
-                <article className="crm-ticket" key={lead.id}>
+                  const target = data.stages.find(
+                    (stage) => stage.key === column.key,
+                  );
+                  setDragged(null);
+                  if (
+                    target &&
+                    !column.leads.some((row) => row.id === dragged.id)
+                  ) {
+                    void save(dragged, "stage", target.status);
+                  }
+                }}
+              >
+                <h2>
+                  {column.label} <span className="badge">{column.total}</span>
+                </h2>
+                {column.leads.length === 0 && <p>No leads in this stage.</p>}
+                {column.leads.map((lead) => (
+                  <article className="crm-ticket" key={lead.id}>
+                    <a
+                      className="crm-link"
+                      href={href("lead", lead)}
+                      draggable={!disabled}
+                      onDragStart={(event) => {
+                        if (disabled) {
+                          event.preventDefault();
+                          return;
+                        }
+                        event.dataTransfer.effectAllowed = "move";
+                        event.dataTransfer.setData("text/plain", title(lead));
+                        setDragged(lead);
+                      }}
+                      onDragEnd={() => setDragged(null)}
+                    >
+                      {title(lead)}
+                    </a>
+                    <p>
+                      {lead.priority} · Score {lead.score}
+                    </p>
+                    <StageForm
+                      key={lead.version}
+                      lead={lead}
+                      stages={data.stages}
+                      disabled={disabled}
+                      save={(value) => save(lead, "stage", value)}
+                    />
+                  </article>
+                ))}
+                {column.total > column.leads.length && (
                   <a
                     className="crm-link"
-                    href={href("lead", lead)}
-                    draggable={!pending && !!csrf}
-                    onDragStart={(event) => {
-                      if (pending || !csrf) {
-                        event.preventDefault();
-                        return;
-                      }
-                      event.dataTransfer.effectAllowed = "move";
-                      event.dataTransfer.setData("text/plain", title(lead));
-                      setDragged(lead);
-                    }}
-                    onDragEnd={() => setDragged(null)}
+                    href={href("leads", undefined, column.key)}
                   >
-                    {title(lead)}
+                    Open stage in lead list
                   </a>
-                  <p>
-                    {lead.priority} · Score {lead.score}
-                  </p>
-                  <StageForm
-                    key={lead.version}
-                    lead={lead}
-                    stages={data.stages}
-                    disabled={pending || !csrf}
-                    save={(value) => save(lead, "stage", value)}
-                  />
-                </article>
-              ))}
-              {column.total > column.leads.length && (
-                <a
-                  className="crm-link"
-                  href={href("leads", undefined, column.key)}
-                >
-                  Open stage in lead list
-                </a>
-              )}
-            </section>
-          ))}
-        </div>
+                )}
+              </section>
+            ))}
+          </div>
+        </>
       )}
       {data && "per_page" in data && (
         <Card>
@@ -637,6 +804,7 @@ export function Crm({
                       {lead.source} · {lead.priority} · Score {lead.score} ·{" "}
                       {display(lead.status)}
                     </p>
+                    <p>Received {date(lead.received_at)}</p>
                   </li>
                 ))}
               </ul>
@@ -651,7 +819,7 @@ export function Crm({
               <button
                 className="button"
                 disabled={number <= 1}
-                onClick={() => setNumber((value) => value - 1)}
+                onClick={() => applyListState(filters, number - 1)}
               >
                 Previous
               </button>
@@ -663,7 +831,7 @@ export function Crm({
                 disabled={
                   number * data.per_page >= data.total || number >= 10000
                 }
-                onClick={() => setNumber((value) => value + 1)}
+                onClick={() => applyListState(filters, number + 1)}
               >
                 Next
               </button>

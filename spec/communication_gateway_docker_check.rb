@@ -167,9 +167,9 @@ session.get(path)
 check('existing detail route renders exact email review identity') { session.response.status == 200 && session.response.body.include?('fixture@example.test') }
 token = Nokogiri::HTML(session.response.body).at_css('meta[name="csrf-token"]')&.[]('content')
 previous_approval_time = lead.reload.approved_at
-session.patch(path,params:{authenticity_token:token,lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:'stale'}})
+session.patch(path,params:{authenticity_token:token,lead:{version:lead.crm_version,approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:'stale'}})
 check('controller rejects stale envelope without replacing approval') { session.response.redirect? && G::Intent.find(review.id).revision == 2 && lead.reload.approved_at == previous_approval_time && session.request.flash[:alert].to_s.include?('Review the recipient') }
-session.patch(path,params:{authenticity_token:token,lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:LeadIntelligence::ApprovedEmail.snapshot_digest(lead)}})
+session.patch(path,params:{authenticity_token:token,lead:{version:lead.crm_version,approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:LeadIntelligence::ApprovedEmail.snapshot_digest(lead)}})
 check('controller accepts an exact reviewer-approved envelope') { session.response.redirect? && lead.reload.approved_at.present? && G::Intent.find(review.id).status == 'queued' }
 # Crash after durable claim, before receipt: a subsequent process must not retry.
 box = approve.call(make.call('restart-claim'))

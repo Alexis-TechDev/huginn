@@ -1,5 +1,4 @@
 class WorkspaceLeadsController < ApplicationController
-  MAX_NOTE_BYTES = 4_000
   PRIORITIES = %w[hot warm cold irrelevant].freeze
   STAGES = LeadIntelligence::Lead::PIPELINE
   DESTINATIONS = STAGES.values.map { |_label, statuses| statuses.first }.freeze
@@ -9,6 +8,7 @@ class WorkspaceLeadsController < ApplicationController
   }.freeze
   PER_PAGE = 20
   BOARD_PREVIEW = 8
+  SUMMARY_COLUMNS = %i[id title source score priority status updated_at source_published_at created_at].freeze
 
   wrap_parameters false
   before_action :no_store, prepend: true
@@ -33,20 +33,19 @@ class WorkspaceLeadsController < ApplicationController
     end
     scope = scope.where(priority: priority) if priority.present?
     scope = scope.where(status: STAGES.fetch(stage).last) if stage.present?
-    total = scope.count
     ordered = scope.order(SORTS.fetch(sort.presence || 'recent'))
     if view == 'board'
       counts = scope.group(:status).count
       columns = STAGES.map do |key, (label, statuses)|
         { key: key, label: label, total: counts.values_at(*statuses).compact.sum,
-          leads: ordered.where(status: statuses).limit(BOARD_PREVIEW).map { |lead| summary(lead) } }
+          leads: ordered.select(*SUMMARY_COLUMNS).where(status: statuses).limit(BOARD_PREVIEW).map { |lead| summary(lead) } }
       end
-      render json: { business: business, columns: columns, total: total, stages: stage_options, priorities: PRIORITIES }
+      render json: { business: business, columns: columns, total: columns.sum { |column| column[:total] }, stages: stage_options, priorities: PRIORITIES }
     else
       page_number = (page.presence || '1').to_i
-      rows = ordered.offset((page_number - 1) * PER_PAGE).limit(PER_PAGE)
+      rows = ordered.select(*SUMMARY_COLUMNS).offset((page_number - 1) * PER_PAGE).limit(PER_PAGE)
       render json: { business: business, leads: rows.map { |lead| summary(lead) },
-        total: total, page: page_number, per_page: PER_PAGE, stages: stage_options, priorities: PRIORITIES }
+        total: scope.count, page: page_number, per_page: PER_PAGE, stages: stage_options, priorities: PRIORITIES }
     end
   end
 
@@ -60,17 +59,17 @@ class WorkspaceLeadsController < ApplicationController
     return render_error('payload_too_large', 413) if request.content_length.to_i > 28_000
     body = request.request_parameters
     return render_error('invalid_update', :unprocessable_entity) unless request.media_type == 'application/json' &&
-      body.keys.sort == %w[edit_value operation version] && body['version'].is_a?(String) && body['version'].bytesize <= 64
+      body.keys.sort == %w[edit_value operation version] && body['version'].is_a?(String) && body['version'].present? && body['version'].bytesize <= 64
     LeadIntelligence::Lead.transaction do
       return render_error('workspace_forbidden', :forbidden) unless workspace_access(lock: true)
       lead = visible_leads.lock.find(request.path_parameters.fetch(:id))
-      return render_error('conflict', :conflict) unless body['version'] == version(lead)
+      return render_error('conflict', :conflict) unless body['version'] == lead.crm_version
       changes = change_for(lead, body['operation'], body['edit_value'])
       return render_error('invalid_update', :unprocessable_entity) unless changes
       attributes, activity = changes
       audit = { 'text' => activity, 'by' => current_user.username, 'actor_id' => current_user.id,
         'at' => Time.current.iso8601(6), 'kind' => body['operation'] }
-      lead.update!(attributes.merge(review_notes: lead.review_notes + [audit]))
+      lead.update!(attributes.merge(review_notes: lead.review_notes + [audit], updated_at: lead.next_crm_timestamp))
       render json: detail(lead)
     end
   end
@@ -90,13 +89,7 @@ class WorkspaceLeadsController < ApplicationController
   end
 
   def workspace_access(lock: false)
-    scope = LeadIntelligence::Business.where(key: business, active: true)
-    scope = scope.lock if lock
-    workspace = scope.first
-    return unless workspace
-    memberships = current_user.lead_intelligence_memberships.where(business: workspace)
-    memberships = memberships.lock if lock
-    @membership = memberships.first
+    @membership = LeadIntelligence::WorkspaceLeads.membership(current_user, business, lock: lock)
   end
 
   def visible_leads
@@ -114,17 +107,13 @@ class WorkspaceLeadsController < ApplicationController
       (page.blank? || (page.match?(/\A[1-9]\d{0,5}\z/) && page.to_i <= 10_000))
   end
 
-  def version(lead)
-    lead.updated_at.iso8601(6)
-  end
-
   def stage_options
     STAGES.map { |key, (label, statuses)| { key: key, label: label, status: statuses.first } }
   end
 
   def summary(lead)
     { id: lead.id.to_s, title: lead.title, source: lead.source, score: lead.score,
-      priority: lead.priority, status: lead.status, version: version(lead),
+      priority: lead.priority, status: lead.status, version: lead.crm_version,
       received_at: (lead.source_published_at || lead.created_at).iso8601 }
   end
 
@@ -132,12 +121,12 @@ class WorkspaceLeadsController < ApplicationController
     facts = lead.analysis_details.slice('intent_direction', 'urgency', 'location', 'stated_budget', 'confidence')
       .select { |_key, value| value.is_a?(String) || value.is_a?(Numeric) }
     activity = lead.review_notes.last(100).reverse.map do |entry|
-      { kind: %w[stage followup note].include?(entry['kind']) ? entry['kind'] : 'note',
+      { kind: %w[stage followup note approval].include?(entry['kind']) ? entry['kind'] : 'note',
         text: entry['text'], by: entry['by'], at: entry['at'] }
     end
     { business: business, lead: summary(lead).merge(
       source_url: public_url(lead.source_url), evidence: lead.content, intent: lead.intent,
-      qualification: facts, owner: lead.user.username, reviewer: lead.assigned_reviewer.username,
+      qualification: facts, recorded_location: lead.location.presence, owner: lead.user.username, reviewer: lead.assigned_reviewer.username,
       followup_at: lead.next_follow_up_at&.iso8601, activity: activity, stages: stage_options,
       legacy_path: lead_intelligence_path(lead, business: business)
     ) }
@@ -156,13 +145,11 @@ class WorkspaceLeadsController < ApplicationController
       return unless DESTINATIONS.include?(value) && value != lead.status
       [{ status: value }, "Stage changed from #{lead.status.humanize} to #{value.humanize}."]
     when 'note'
-      return unless value.is_a?(String) && value.bytesize <= MAX_NOTE_BYTES && value.strip.present?
+      return unless value.is_a?(String) && value.bytesize <= LeadIntelligence::Lead::MAX_NOTE_BYTES && value.strip.present?
       [{}, value.strip]
     when 'followup'
       return [{ next_follow_up_at: nil }, 'Follow-up cleared.'] if value.nil? && lead.next_follow_up_at
-      return unless value.is_a?(String) && value.match?(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})\z/)
-      Date.iso8601(value.first(10))
-      time = Time.iso8601(value)
+      time = LeadIntelligence::CrmFollowup.parse(value)
       return if time == lead.next_follow_up_at
       [{ next_follow_up_at: time }, "Follow-up scheduled for #{time.utc.iso8601}."]
     end

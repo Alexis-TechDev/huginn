@@ -10,7 +10,9 @@
     <p><strong><%= lead.intent&.capitalize %></strong></p>
     <p class="muted"><%= lead.ai_explanation %></p>
     <dl class="detail-facts">
-      <% %w[intent_direction urgency location stated_budget confidence].each do |key| %><div><dt><%= key.humanize %></dt><dd><%= lead.analysis_details[key].presence || (key == 'location' && lead.location.presence) || 'Unspecified' %></dd></div><% end %>
+      <% if lead.location.present? %><div><dt>Recorded location</dt><dd><%= lead.location %></dd></div><% end %>
+      <% if lead.analysis_details['location'].present? && lead.analysis_details['location'] != lead.location %><div><dt>Inferred location</dt><dd><%= lead.analysis_details['location'] %></dd></div><% end %>
+      <% %w[intent_direction urgency stated_budget confidence].each do |key| %><div><dt><%= key.humanize %></dt><dd><%= lead.analysis_details[key].presence || 'Unspecified' %></dd></div><% end %>
     </dl>
     <%= button_to 'Re-analyze',analyze_lead_intelligence_path(lead,business:lead.business) %>
   </section>
@@ -24,10 +26,11 @@
   <section class="panel detail-work">
     <h2>Stage and follow-up</h2><p class="muted">Reviewer <%= lead.user.username %></p>
     <%= form_with model:lead,url:lead_path,scope: :lead,local:true do |f| %>
+      <%= f.hidden_field :version, value: lead.crm_version %>
       <%= hidden_field_tag :pipeline,'1' if in_board %>
       <%= f.label :status,'Pipeline stage' %>
       <%= f.select :status,LeadIntelligence::Lead::STATUSES.map { |status| [LeadIntelligence::Lead::PIPELINE[status]&.first || status.humanize,status] } %>
-      <%= f.label :next_follow_up_at,"Follow up (#{Time.zone.name})" %><%= f.datetime_local_field :next_follow_up_at %>
+      <%= f.label :next_follow_up_at,"Follow up (#{Time.zone.name})" %><%= f.datetime_local_field :next_follow_up_at, value: lead.next_follow_up_at&.in_time_zone&.strftime('%Y-%m-%dT%H:%M') %>
       <p><%= f.submit 'Save changes' %></p>
     <% end %>
   </section>
@@ -39,7 +42,7 @@
         <% if (envelope = LeadIntelligence::ApprovedEmail.snapshot(lead)) %>
           <p>Email to: <%= envelope['recipient'] %><br>Subject: <%= envelope['subject'] %><br>Attachments: none. External delivery is disabled.</p>
         <% end %>
-        <%= button_to 'Approve for manual outreach',lead_path,method: :patch,params:{pipeline:(in_board ? '1' : nil),lead:{approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:LeadIntelligence::ApprovedEmail.snapshot_digest(lead)}} %>
+        <%= button_to 'Approve for manual outreach',lead_path,method: :patch,params:{pipeline:(in_board ? '1' : nil),lead:{version:lead.crm_version,approve:'1',draft_digest:Digest::SHA256.hexdigest(lead.response_draft),envelope_digest:LeadIntelligence::ApprovedEmail.snapshot_digest(lead)}} %>
       <% end %>
     <% end %>
   </section>
@@ -48,8 +51,10 @@
     <% if lead.alert_status.present? %><p class="muted">Internal alerts · <%= lead.alert_status.map { |channel,state| "#{channel.humanize} #{state.humanize.downcase}" }.join(' · ') %></p><% end %>
     <% lead.review_notes.reverse_each do |note| %><p class="copy"><%= note['text'] %><br><small><%= note['by'] %> · <%= note['at'] %></small></p><% end %>
     <%= form_with url:lead_path,scope: :lead,method: :patch,local:true do |f| %>
+      <%= f.hidden_field :version, value: lead.crm_version %>
       <%= hidden_field_tag :pipeline,'1' if in_board %><%= f.label :note,'Add a note' %>
-      <%= f.text_area :note,required:true,maxlength:4000,rows:3 %><%= f.submit 'Add note' %>
+      <%= f.text_area :note, value: @submitted_note, required: true, rows: 3, data: { note_bytes: true }, aria: { describedby: 'legacy-note-limit' } %>
+      <small id="legacy-note-limit" data-note-limit>Up to 4,000 UTF-8 bytes</small><%= f.submit 'Add note' %>
     <% end %>
   </section>
 </div>

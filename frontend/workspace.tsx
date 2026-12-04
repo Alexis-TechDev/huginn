@@ -46,12 +46,10 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
 }
 
 function Workspace({ links }: { links: Links }) {
-  const { state, identity, switchWorkspace, retry } = useWorkspace(
-    links.overview,
-    links.crm,
-    links.timeoutMs,
-  );
+  const { state, identity, switchWorkspace, retry, handleCrmDenial } =
+    useWorkspace(links.overview, links.crm, links.timeoutMs);
   const drawer = useRef<HTMLDialogElement>(null);
+  const [deniedBusiness, setDeniedBusiness] = useState<string | null>(null);
   const csrf = document.querySelector<HTMLMetaElement>(
     'meta[name="csrf-token"]',
   )?.content;
@@ -287,7 +285,13 @@ function Workspace({ links }: { links: Links }) {
               <p>Ask your administrator to grant business access.</p>
             </Notice>
           )}
-          {data && selected && page && links.leads ? (
+          {data && selected && page && selected === deniedBusiness ? (
+            <Notice title="CRM access was denied" error>
+              <a className="button" href={workspacePath("leads")}>
+                Open authorized lead list
+              </a>
+            </Notice>
+          ) : data && selected && page && links.leads ? (
             <Crm
               key={`${selected}:${page}:${query.get("id")}`}
               business={selected}
@@ -301,6 +305,10 @@ function Workspace({ links }: { links: Links }) {
               page={page}
               id={query.get("id")}
               signIn={links.signIn}
+              onDenial={(reason) => {
+                if (reason === "http_403") setDeniedBusiness(selected);
+                handleCrmDenial(reason);
+              }}
             />
           ) : (
             data && <OverviewPanel key={selected} data={data} />

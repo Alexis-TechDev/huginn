@@ -5,6 +5,7 @@ module LeadIntelligence
     belongs_to :user
     belongs_to :business_record, class_name: 'LeadIntelligence::Business', foreign_key: :business, primary_key: :key, optional: true
     BUSINESSES = %w[devforge properties].freeze
+    MAX_NOTE_BYTES = 4_000
     STATUSES = %w[new qualified contacted response_pending follow_up negotiating converted not_interested lost archived].freeze
     PIPELINE = {
       'new' => ['New Leads', %w[new]], 'qualified' => ['Qualified', %w[qualified]],
@@ -18,6 +19,14 @@ module LeadIntelligence
     validates :fingerprint, uniqueness: { scope: :user_id }
     after_update :invalidate_communication_intents
     attr_accessor :communication_actor
+
+    def crm_version
+      updated_at.utc.iso8601(6)
+    end
+
+    def next_crm_timestamp
+      [Time.current, updated_at + Rational(1, 1_000_000)].max
+    end
 
     def invalidate_communication_intents
       return unless saved_change_to_response_draft? || saved_change_to_outreach_state? || saved_change_to_user_id? || saved_change_to_business?

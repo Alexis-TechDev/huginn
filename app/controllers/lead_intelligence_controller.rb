@@ -1,7 +1,7 @@
 class LeadIntelligenceController < ApplicationController
   layout 'command_centre'
   before_action :workspace
-  before_action :load_lead, only: [:show, :update, :analyze, :notify_lead, :outreach]
+  before_action :load_lead, only: [:show, :analyze, :notify_lead, :outreach]
   def index
     @section = params[:section].presence || 'Overview'
     raise ActiveRecord::RecordNotFound unless DfsInterfaceHelper::SECTIONS.keys.include?(@section)
@@ -103,23 +103,75 @@ class LeadIntelligenceController < ApplicationController
     render json: {error: e.message}, status: :unprocessable_entity
   end
   def update
-    data = params.require(:lead)
-    @lead.communication_actor = current_user
-    @lead.with_lock do
-      attrs = data.permit(:status, :next_follow_up_at)
-      if data[:note].present?
-        attrs[:review_notes] = @lead.review_notes + [{text: data[:note].to_s.strip.first(4000), at: Time.current.iso8601, by: current_user.username}]
+    response.headers['Cache-Control'] = 'no-store'
+    data = params[:lead]
+    return head :unprocessable_entity unless data.is_a?(ActionController::Parameters)
+
+    @business ||= @scope.where(id: params[:id]).pick(:business)
+    raise ActiveRecord::RecordNotFound unless @business
+
+    LeadIntelligence::Lead.transaction do
+      membership = LeadIntelligence::WorkspaceLeads.membership(current_user, @business, lock: true)
+      raise ActiveRecord::RecordNotFound unless membership
+
+      @lead = LeadIntelligence::WorkspaceLeads.visible_to(current_user, keys: [@business],
+        assigned_keys: membership.can_manage_sources? ? [@business] : []).lock.find(params[:id])
+      version = data[:version]
+      return crm_edit_error('Reload the lead before saving.', :unprocessable_entity) unless version.is_a?(String) && version.present? && version.bytesize <= 64
+      unless version == @lead.crm_version
+        @submitted_note = data[:note] if valid_crm_note?(data[:note])
+        return crm_edit_error('This lead changed. Review the current details before saving again.', :conflict)
       end
-      if data[:approve] == '1'
+
+      @lead.communication_actor = current_user
+      attrs = {}
+      entries = []
+      envelope = nil
+      if data.key?(:note)
+        return crm_edit_error('Enter a note of up to 4,000 UTF-8 bytes.', :unprocessable_entity) unless valid_crm_note?(data[:note])
+
+        entries << crm_activity('note', normalized_crm_note(data[:note]).strip)
+      elsif data[:approve] == '1'
         unless @lead.response_draft.present? && Digest::SHA256.hexdigest(@lead.response_draft) == data[:draft_digest]
           return redirect_to lead_intelligence_path(@lead), alert: 'Draft changed. Review it again.'
         end
         attrs[:approved_draft] = @lead.response_draft
         attrs[:approved_at] = Time.current
+        entries << crm_activity('approval', 'Draft approved for manual outreach.')
+        envelope = LeadIntelligence::ApprovedEmail.snapshot(@lead)
+        raise ActiveRecord::RecordNotFound if envelope && !membership.can_manage_sources?
+      else
+        if data.key?(:status) && data[:status] != @lead.status
+          raise ArgumentError, 'Choose a valid stage.' unless LeadIntelligence::Lead::STATUSES.include?(data[:status])
+
+          attrs[:status] = data[:status]
+          entries << crm_activity('stage', "Stage changed from #{@lead.status.humanize} to #{data[:status].humanize}.")
+        end
+        if data.key?(:next_follow_up_at)
+          value = data[:next_follow_up_at]
+          # The form displays minute precision. Preserve existing seconds on an unchanged input.
+          current = @lead.next_follow_up_at&.in_time_zone&.strftime('%Y-%m-%dT%H:%M')
+          if value != current
+            time = if value == '' || value.nil?
+                     nil
+                   else
+                     begin
+                       LeadIntelligence::CrmFollowup.parse(value, zone: Time.zone)
+                     rescue ArgumentError
+                       raise ArgumentError, 'Choose a valid, unambiguous follow-up time.'
+                     end
+                   end
+            if time != @lead.next_follow_up_at
+              attrs[:next_follow_up_at] = time
+              entries << crm_activity('followup', time ? "Follow-up scheduled for #{time.iso8601}." : 'Follow-up cleared.')
+            end
+          end
+        end
       end
-      @lead.update!(attrs)
-      if data[:approve] == '1' && LeadIntelligence::ApprovedEmail.snapshot(@lead)
-        authorize_business!(@lead.business, manage:true)
+      if entries.any?
+        @lead.update!(attrs.merge(review_notes: @lead.review_notes + entries, updated_at: @lead.next_crm_timestamp))
+      end
+      if envelope
         LeadIntelligence::ApprovedEmail.prepare!(@lead,actor:current_user,reviewed_digest:data[:envelope_digest])
       end
     end
@@ -176,7 +228,8 @@ class LeadIntelligenceController < ApplicationController
     csv = CSV.generate(headers: true) do |rows|
       rows << %w[id business source source_url title author location score priority status created_at]
       @scope.find_each do |lead|
-        rows << [lead.id, lead.business, lead.source, lead.source_url, lead.title, lead.author, lead.location, lead.score, lead.priority, lead.status, lead.created_at]
+        location = lead.location.presence || lead.analysis_details['location'].presence
+        rows << [lead.id, lead.business, lead.source, lead.source_url, lead.title, lead.author, location, lead.score, lead.priority, lead.status, lead.created_at]
       end
     end
     send_data csv, filename: 'lead-intelligence.csv', type: 'text/csv'
@@ -213,6 +266,26 @@ class LeadIntelligenceController < ApplicationController
   end
 
   private
+
+  def valid_crm_note?(text)
+    text.is_a?(String) && normalized_crm_note(text).bytesize <= LeadIntelligence::Lead::MAX_NOTE_BYTES && text.strip.present?
+  end
+
+  def normalized_crm_note(text)
+    text.gsub("\r\n", "\n")
+  end
+
+  def crm_activity(kind, text)
+    { 'kind' => kind, 'text' => text, 'at' => Time.current.iso8601(6),
+      'by' => current_user.username, 'actor_id' => current_user.id }
+  end
+
+  def crm_edit_error(message, status)
+    return render json: { error: message }, status: status if request.format.json?
+
+    flash.now[:alert] = message
+    render :show, status: status
+  end
 
   def workspace
     @businesses = current_user.lead_intelligence_businesses.where(active: true)

@@ -1,4 +1,13 @@
 (() => {
+  document.querySelectorAll('[data-note-bytes]').forEach(input => {
+    const update = () => {
+      const bytes = new TextEncoder().encode(input.value).length;
+      input.form.querySelector('[data-note-limit]').textContent = `${bytes.toLocaleString()} of 4,000 bytes`;
+      input.setCustomValidity(bytes > 4000 ? 'Keep your note within 4,000 UTF-8 bytes.' : '');
+    };
+    input.addEventListener('input', update);
+    update();
+  });
   document.querySelectorAll('[data-dismiss-flash]').forEach(button => {
     button.hidden = false;
     button.addEventListener('click', () => {
@@ -63,8 +72,12 @@
               'Content-Type': 'application/json',
               'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content
             },
-            body: JSON.stringify({lead:{status:lane.dataset.dropStage}})
+            body: JSON.stringify({lead:{version:dragging.dataset.leadVersion,status:lane.dataset.dropStage}})
           });
+          if (result.status === 409) {
+            showFeedback('This lead changed. Reload the board before moving it again.');
+            return;
+          }
           if (!result.ok || !(result.headers.get('content-type') || '').includes('application/json')) throw new Error();
           window.location.reload();
         } catch {

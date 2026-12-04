@@ -93,6 +93,33 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   await expect(
     page.getByRole("link", { name: "Open original source" }),
   ).toHaveAttribute("href", "https://example.test/fixture");
+  await expect(
+    page.getByText("Source location properties", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Inferred location properties", { exact: true }),
+  ).toBeVisible();
+  const legacy = await page.context().newPage();
+  const legacyHref = await page
+    .getByRole("link", { name: "Open existing CRM lead actions" })
+    .getAttribute("href");
+  await legacy.goto(base + legacyHref);
+  await legacy.getByLabel("Add a note").fill("Synthetic stale legacy draft");
+  await page.getByLabel("Human note").fill("界".repeat(1334));
+  await expect(
+    page.getByRole("button", { name: "Add internal note" }),
+  ).toBeDisabled();
+  await expect(page.getByText("4,002 of 4,000 bytes")).toBeVisible();
+  await page.getByLabel("Human note").fill("Independent draft");
+  await page
+    .getByLabel("Move stage for Browser fixture properties")
+    .selectOption("qualified");
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(page.getByText("Stage updated.", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Human note")).toHaveValue("Independent draft");
+  await expect(
+    page.getByLabel("Move stage for Browser fixture properties"),
+  ).toHaveValue("");
   await page.getByLabel("Human note").fill("Synthetic internal browser note");
   await page.getByRole("button", { name: "Add internal note" }).click();
   await expect(
@@ -106,6 +133,32 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   await expect(
     page.getByText("Follow-up updated.", { exact: true }),
   ).toBeVisible();
+  const stale = legacy.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" && response.status() === 409,
+  );
+  await legacy.getByRole("button", { name: "Add note" }).click();
+  await stale;
+  await expect(legacy.getByLabel("Add a note")).toHaveValue(
+    "Synthetic stale legacy draft",
+  );
+  await expect(
+    legacy.getByLabel("Follow up (", { exact: false }),
+  ).not.toHaveValue("");
+  await expect(legacy.getByLabel("Pipeline stage")).toHaveValue("qualified");
+  await expect(
+    legacy
+      .locator(".detail-notes .copy")
+      .getByText("Synthetic stale legacy draft"),
+  ).toHaveCount(0);
+  await legacy.close();
+  await page
+    .getByLabel("Move stage for Browser fixture properties")
+    .selectOption("new");
+  await page.getByRole("button", { name: "Move", exact: true }).click();
+  await expect(
+    page.getByLabel("Move stage for Browser fixture properties"),
+  ).toHaveValue("");
   await page.getByRole("link", { name: "Pipeline board" }).click();
   const stage = page.getByLabel("Move stage for Browser fixture properties");
   await expect(stage).toBeVisible();
@@ -130,10 +183,10 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
       .getByRole("link", { name: "Browser fixture properties" }),
   ).toBeVisible();
 
-  mkdirSync(".tmp/phase4b2-screenshots", { recursive: true });
+  mkdirSync(".tmp/phase4b21-screenshots", { recursive: true });
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.screenshot({
-    path: ".tmp/phase4b2-screenshots/pipeline-1440.png",
+    path: ".tmp/phase4b21-screenshots/pipeline-1440.png",
     fullPage: true,
   });
   await page.getByRole("link", { name: "Lead list", exact: true }).click();
@@ -142,7 +195,7 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   ).toBeVisible();
   await page.setViewportSize({ width: 768, height: 960 });
   await page.screenshot({
-    path: ".tmp/phase4b2-screenshots/leads-768.png",
+    path: ".tmp/phase4b21-screenshots/leads-768.png",
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 900 });
@@ -153,7 +206,7 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
   await page.screenshot({
-    path: ".tmp/phase4b2-screenshots/leads-390.png",
+    path: ".tmp/phase4b21-screenshots/leads-390.png",
     fullPage: true,
   });
   expect(cspViolations).toEqual([]);
@@ -167,18 +220,23 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   const csrf = await page
     .locator('meta[name="csrf-token"]')
     .getAttribute("content");
-  const competing = await Promise.all(
-    ["qualified", "contacted"].map((stage) =>
-      page.request.patch(editUrl, {
+  const competing = await Promise.all([
+    page.request.patch(editUrl, {
+      headers: { "X-CSRF-Token": csrf! },
+      data: {
+        operation: "stage",
+        edit_value: "qualified",
+        version: snapshot.lead.version,
+      },
+    }),
+    page.request.patch(
+      base + `/lead_intelligence/${leadId}.json?business=devforge`,
+      {
         headers: { "X-CSRF-Token": csrf! },
-        data: {
-          operation: "stage",
-          edit_value: stage,
-          version: snapshot.lead.version,
-        },
-      }),
+        data: { lead: { status: "contacted", version: snapshot.lead.version } },
+      },
     ),
-  );
+  ]);
   expect(competing.map((reply) => reply.status()).sort()).toEqual([200, 409]);
   const completed = await (await page.request.get(editUrl)).json();
   expect(
@@ -186,6 +244,33 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
       (entry: { kind: string }) => entry.kind === "stage",
     ),
   ).toHaveLength(1);
+  await page.goto(base + devforgeLeadPath);
+  await expect(
+    page.getByText("Source location devforge", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Inferred location devforge", { exact: true }),
+  ).toBeVisible();
+  await page.getByLabel("Human note").fill("Draft to discard on access denial");
+  await page.route(editUrl, async (route) => {
+    if (route.request().method() !== "PATCH") return route.continue();
+    const denied = await route.fetch({
+      url: editUrl.replace("/devforge/", "/unavailable/"),
+    });
+    expect(denied.status()).toBe(403);
+    await route.fulfill({ response: denied });
+  });
+  await page.getByRole("button", { name: "Add internal note" }).click();
+  await expect(
+    page.getByText("CRM access was denied", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Synthetic devforge request", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByLabel("Human note")).toHaveCount(0);
+  await page.unroute(editUrl);
+  await page.goto(base + devforgeLeadPath);
+  await expect(page.getByLabel("Human note")).toHaveValue("");
   await page.goto(base + "/workspace?business=properties");
   await page.locator("summary").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

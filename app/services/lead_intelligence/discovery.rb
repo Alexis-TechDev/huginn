@@ -35,7 +35,7 @@ module LeadIntelligence
           title: conversation.title,
           content: conversation.content,
           author: conversation.author,
-          location: conversation.location || analysis.dig(:analysis_details, "location"),
+          location: conversation.location,
           source_published_at: conversation.published_at,
           priority: priority
         ))

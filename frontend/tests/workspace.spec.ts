@@ -18,6 +18,135 @@ const workspaces = [
   { key: "properties", name: "Alexis Prime Properties" },
 ];
 
+const profileRoute = "/workspace/devforge/leads/123.json";
+const profile = {
+  business: "devforge",
+  lead: {
+    id: "123",
+    title: "CRM fixture",
+    source: "Fixture",
+    score: 65,
+    priority: "warm",
+    status: "new",
+    received_at: "2030-06-01T10:00:00Z",
+    version: "v1",
+    source_url: null,
+    evidence: "Protected fixture evidence",
+    intent: null,
+    qualification: {},
+    owner: "reviewer",
+    reviewer: "reviewer",
+    followup_at: null,
+    activity: [],
+    stages: [{ key: "qualified", label: "Qualified", status: "qualified" }],
+    legacy_path: "/lead_intelligence/123?business=devforge",
+  },
+};
+
+async function openCrmFixture(page: Page) {
+  await mount(page);
+  await page.route(`${preview}/workspace?**`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: shell.replace(
+        'data-crm="/lead_intelligence"',
+        'data-crm="/lead_intelligence" data-leads="/workspace/__business__/leads"',
+      ),
+    }),
+  );
+  await page.goto(`${preview}/workspace?business=devforge&page=lead&id=123`);
+  await expect(page.getByText(profile.lead.evidence)).toBeVisible();
+}
+
+for (const status of [401, 404, 409]) {
+  test(`profile handles HTTP ${status} and recovery`, async ({ page }) => {
+    let writes = 0;
+    await page.route(`${preview}${profileRoute}`, (route) => {
+      if (route.request().method() === "PATCH") {
+        writes += 1;
+        return route.fulfill({ status });
+      }
+      return route.fulfill({ json: profile });
+    });
+    await openCrmFixture(page);
+    await page.getByLabel("Human note").fill("Unsaved CRM draft");
+    await page.getByRole("button", { name: "Add internal note" }).click();
+    if (status === 409) {
+      await expect(
+        page.getByRole("button", { name: "Add internal note" }),
+      ).toBeHidden();
+      await page.getByRole("button", { name: "Reload CRM data" }).click();
+      await expect(page.getByLabel("Human note")).toHaveValue(
+        "Unsaved CRM draft",
+      );
+      await expect(
+        page.getByRole("button", { name: "Add internal note" }),
+      ).toBeEnabled();
+    } else {
+      await expect(page.getByText(profile.lead.evidence)).toHaveCount(0);
+      await expect(page.getByLabel("Human note")).toHaveCount(0);
+      await expect(
+        page.getByRole("link", {
+          name: status === 401 ? "Sign in" : "Open lead list",
+        }),
+      ).toBeVisible();
+    }
+    expect(writes).toBe(1);
+  });
+}
+
+test("a delayed profile response cannot restore evidence after a workspace denial", async ({
+  page,
+}) => {
+  let seenRequests = 0;
+  let release!: () => void;
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.addInitScript((path) => {
+    const original = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      if (String(input) !== path || init?.method === "PATCH")
+        return original(input, init);
+      const response = await original(input, { ...init, signal: null });
+      document.documentElement.dataset.profileDelivered = String(
+        Number(document.documentElement.dataset.profileDelivered || 0) + 1,
+      );
+      return response;
+    };
+  }, profileRoute);
+  await page.route(`${preview}${profileRoute}`, async (route) => {
+    if (route.request().method() === "PATCH")
+      return route.fulfill({ status: 409 });
+    seenRequests += 1;
+    if (seenRequests > 1) await delayed;
+    await route.fulfill({ json: profile });
+  });
+  await page.route(`${preview}/workspace/properties/leads.json?**`, (route) =>
+    route.fulfill({ status: 403 }),
+  );
+  await openCrmFixture(page);
+  await page.getByLabel("Human note").fill("Discard on workspace change");
+  await page.getByRole("button", { name: "Add internal note" }).click();
+  await page.getByRole("button", { name: "Reload CRM data" }).click();
+  await expect.poll(() => seenRequests).toBe(2);
+  await page
+    .getByLabel("Workspace", { exact: true })
+    .selectOption("properties");
+  await expect(
+    page.getByText("CRM access was denied", { exact: true }),
+  ).toBeVisible();
+  release();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-profile-delivered",
+    "2",
+  );
+  await expect(page.getByText(profile.lead.evidence)).toHaveCount(0);
+  await expect(page.getByLabel("Human note")).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByLabel("Human note")).toHaveValue("");
+});
+
 async function mount(
   page: Page,
   response: { status?: number; slow?: boolean; empty?: boolean } = {},
@@ -66,6 +195,8 @@ async function mount(
     }
     if (url.pathname === "/workspace")
       return route.fulfill({ contentType: "text/html", body: shell });
+    if (/^\/workspace\/[^/]+\/leads(?:\/|\.json)/.test(url.pathname))
+      return route.fallback();
     return route.fulfill({
       contentType: "text/html",
       body: "<h1>Existing Rails destination</h1>",

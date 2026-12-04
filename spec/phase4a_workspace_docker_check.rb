@@ -173,10 +173,72 @@ ActiveRecord::Base.transaction do
       detail.call(own)['activity'].first.values_at('kind', 'text', 'by') == ['note', '<b>Synthetic text</b>', reviewer.username]
   end
   after = detail.call(own)
+  legacy_path = "/lead_intelligence/#{own.id}?business=devforge"
+  browser.get(legacy_path)
+  legacy_form = Nokogiri::HTML(browser.response.body).at_css('textarea[name="lead[note]"]').ancestors('form').first
+  legacy_version = legacy_form.at_css('input[name="lead[version]"]')['value']
+  check('legacy note form submits only its text and version as lead fields') do
+    legacy_form.css('[name^="lead["]').map { |field| field['name'] }.sort == %w[lead[note] lead[version]]
+  end
   check('offset follow-up stored as UTC with activity') do
     patch.call(own_url, after['version'], 'followup', '2030-07-10T09:30:00+01:00') == 200 &&
       own.reload.next_follow_up_at == Time.utc(2030, 7, 10, 8, 30) &&
       detail.call(own)['activity'].map { |entry| entry['kind'] } == %w[followup note stage]
+  end
+  scheduled = own.reload.next_follow_up_at
+  history = own.review_notes.deep_dup
+  browser.patch(legacy_path, params: { authenticity_token: token, lead: {
+    version: legacy_version, note: 'Keep this synthetic legacy draft', status: 'new', next_follow_up_at: '' } })
+  check('Gate A: stale legacy submission returns 409 with authorized draft recovery') do
+    recovered = Nokogiri::HTML(browser.response.body).at_css('textarea[name="lead[note]"]')
+    browser.response.status == 409 && recovered&.text&.strip == 'Keep this synthetic legacy draft'
+  end
+  check('Gate A: stage, follow-up and activity survive the stale request') do
+    own.reload.status == 'qualified' && own.next_follow_up_at == scheduled && own.review_notes == history
+  end
+  browser.patch(legacy_path, params: { authenticity_token: token, lead: { note: 'Missing version' } })
+  check('legacy missing version is rejected without activity') { browser.response.status == 422 && own.reload.review_notes == history }
+  legacy_version = own.crm_version
+  browser.patch(legacy_path, params: { authenticity_token: token, lead: {
+    version: legacy_version, note: 'Fresh legacy note', status: 'new', next_follow_up_at: '' } })
+  check('legacy note is narrow and invalidates a stale V2 submission') do
+    browser.response.redirect? && patch.call(own_url, legacy_version, 'stage', 'converted') == 409 &&
+      own.reload.status == 'qualified' && own.next_follow_up_at == scheduled && own.review_notes.size == history.size + 1
+  end
+  browser.patch(own_url, params: { operation: 'stage', edit_value: 'converted' }, headers: { 'X-CSRF-Token' => token }, as: :json)
+  check('V2 missing version does not write') { browser.response.status == 422 && own.reload.status == 'qualified' }
+  after = detail.call(own)
+  history = own.reload.review_notes.deep_dup
+  check('strict timestamp ranges reject normalization without activity') do
+    %w[2030-06-20T12:00:60Z 2030-06-20T24:00:00Z 0000-01-01T00:00:00Z 2030-06-20T12:00:00+14:01 2030-06-20T12:00:00+02:60 2030-06-20T12:00:00-00:00].all? do |time|
+      patch.call(own_url, after['version'], 'followup', time) == 422
+    end && own.reload.review_notes == history
+  end
+  check('legacy local scheduling rejects clock gaps and repeated times') do
+    zone = ActiveSupport::TimeZone['Eastern Time (US & Canada)']
+    %w[2030-03-10T02:30 2030-11-03T01:30].all? do |time|
+      begin
+        LeadIntelligence::CrmFollowup.parse(time, zone: zone)
+        false
+      rescue ArgumentError
+        true
+      end
+    end
+  end
+  check('multilingual note uses UTF-8 bytes') do
+    patch.call(own_url, after['version'], 'note', '界' * 1334) == 422 && own.reload.review_notes == history &&
+      patch.call(own_url, after['version'], 'note', ('界' * 1333) + 'a') == 200
+  end
+  %w[follow_up response_pending not_interested archived].each do |status|
+    fixture_lead(reviewer, 'devforge', "Count #{status}").update!(status: status)
+  end
+  browser.get("#{crm}.json", params: { view: 'board', q: 'Count ' })
+  board = JSON.parse(browser.response.body)
+  check('board counts canonical stages and aliases while lead management includes archived records') do
+    board['total'] == 3 && board['columns'].sum { |column| column['total'] } == 3 &&
+      board['columns'].find { |column| column['key'] == 'follow_up' }['total'] == 2 &&
+      board['columns'].find { |column| column['key'] == 'lost' }['total'] == 1 &&
+      (browser.get("#{crm}.json", params: { q: 'Count ' }); JSON.parse(browser.response.body)['total'] == 4)
   end
   after = detail.call(own)
   check('invalid calendar date rejected and existing follow-up preserved') do
@@ -202,6 +264,24 @@ ActiveRecord::Base.transaction do
     browser.response.status == 403 && patch.call(own_url, after['version'], 'note', 'Denied') == 403
   end
   devforge.memberships.create!(user: reviewer, role: 'owner')
+  properties.memberships.create!(user: reviewer, role: 'owner')
+  {
+    'devforge' => 'I need a professional website developer for my business in Port Harcourt.',
+    'properties' => 'I need to buy a residential plot of land in Port Harcourt.'
+  }.each do |key, text|
+    check("#{key} stores source location separately from an inferred location") do
+      [nil, 'Rivers State'].all? do |source_location|
+        url = "https://example.test/location-#{SecureRandom.hex(8)}"
+        result = LeadIntelligence::Discovery.ingest(user: reviewer, business: key, source: 'Fixture',
+          payload: { url: url, content: text, location: source_location })
+        lead = reviewer.lead_intelligence_leads.find_by!(source_url: url)
+        browser.get("/workspace/#{key}/leads/#{lead.id}.json")
+        data = JSON.parse(browser.response.body).fetch('lead')
+        result == :created && lead.location == source_location && data['recorded_location'] == source_location &&
+          data.dig('qualification', 'location') == (source_location || 'Port Harcourt') && data['evidence'] == text
+      end
+    end
+  end
   check('CRM edits did not enqueue external work') { ActiveJob::Base.queue_adapter.enqueued_jobs.empty? }
 
   browser.post('/users/sign_out', params: { _method: 'delete' })

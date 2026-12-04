@@ -21,7 +21,8 @@ else
       user.lead_intelligence_leads.create!(business: key, title: "Browser fixture #{key}",
         source: 'Synthetic smoke test', source_url: 'https://example.test/fixture',
         content: "Synthetic #{key} request", fingerprint: SecureRandom.hex(16),
-        status: 'new', priority: 'warm', score: 65)
+        status: 'new', priority: 'warm', score: 65,
+        location: "Source location #{key}", analysis_details: { 'location' => "Inferred location #{key}" })
     end
   end
 end
