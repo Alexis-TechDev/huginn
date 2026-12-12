@@ -4,9 +4,13 @@ abort 'Use only the isolated DFS regression database' unless
 username = ENV.fetch('DFS_BROWSER_USER')
 abort 'Invalid fixture username' unless /\Aphase4b1_[0-9a-f]{16}\z/.match?(username)
 
-if ENV['DFS_BROWSER_ACTION'] == 'cleanup'
+if ENV['DFS_BROWSER_ACTION'] == 'revoke_devforge'
+  user = User.find_by!(username: username, email: "#{username}@example.test")
+  LeadIntelligence::Business.for_key('devforge').memberships.find_by!(user: user).destroy!
+elsif ENV['DFS_BROWSER_ACTION'] == 'cleanup'
   ActiveRecord::Base.transaction do
     if (user = User.find_by(username: username, email: "#{username}@example.test"))
+      LeadIntelligence::ConversationEntry.where(lead_id: user.lead_intelligence_leads.select(:id)).delete_all
       LeadIntelligence::Lead.where(user: user).delete_all
       user.lead_intelligence_memberships.where(user_id: user.id).delete_all
       user.destroy!

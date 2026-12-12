@@ -69,3 +69,7 @@ Added server-paginated lead management, the existing-stage pipeline and lead pro
 ## Phase 4B.2.1 · CRM integrity and security hardening
 
 Legacy and V2 CRM writes check the same version under the current business, membership and lead locks. Authorization failures purge protected frontend data. The phase also preserves independent drafts, validates follow-up instants, counts pipeline records by lane eligibility and displays source and AI-inferred locations separately. See the [integrity report](PHASE_4B21_CRM_INTEGRITY_REPORT.md) for verification evidence and remaining production gates. Phase 4B.3 awaits focused independent approval.
+
+## Phase 4B.2.2 · Legacy security and consistency
+
+Legacy stage denial now clears the protected document, conversation mutations check current authorization under the CRM locks, and filtered lane totals use the same authorized scope as the cards. Re-analyze verifies ownership and version before and after provider computation. On 2026-12-12 local verification passed Gates A and B with 113 PostgreSQL assertions and 19 Chrome tests, including real Rails-to-Chrome two-editor revocation. Phase 4B.3 awaits focused independent Astra review. [Legacy security report](PHASE_4B22_LEGACY_SECURITY_REPORT.md)

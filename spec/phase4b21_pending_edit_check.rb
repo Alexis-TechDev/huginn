@@ -2,18 +2,20 @@ abort 'isolated PostgreSQL checks only' unless
   ActiveRecord::Base.connection_db_config.database == 'dfs1b_checks' &&
     ActiveRecord::Base.connection_db_config.adapter == 'postgresql'
 
-# Pause the request after legacy preflight and immediately before the first write lock.
+# Pause after legacy visibility preflight, before the action acquires any write locks.
 module PendingCrmEdit
-  def membership(user, key, lock: false)
-    if lock && (barrier = Thread.current[:pending_crm_edit])
+  private
+
+  def workspace
+    super
+    if (barrier = Thread.current[:pending_crm_edit])
       ready, resume = barrier
       ready << true
       resume.pop(timeout: 15) or raise 'Timed out waiting for fixture change'
     end
-    super
   end
 end
-LeadIntelligence::WorkspaceLeads.singleton_class.prepend(PendingCrmEdit)
+LeadIntelligenceController.prepend(PendingCrmEdit)
 
 business = LeadIntelligence::Business.for_key('devforge')
 password = SecureRandom.hex(24)
@@ -31,7 +33,7 @@ begin
   lead = owner.lead_intelligence_leads.create!(business: business.key, title: 'Pending edit fixture',
     source: 'Synthetic', source_url: 'https://example.test/fixture', content: 'Synthetic evidence',
     priority: 'warm', score: 65, status: 'new', fingerprint: suffix, outreach_state: { 'reviewer_id' => editor.id })
-  %w[revocation downgrade reassignment].each do |change|
+  %w[note outreach].product(%w[revocation downgrade reassignment]).each do |operation, change|
     membership = business.memberships.find_or_initialize_by(user: editor)
     membership.update!(role: 'admin')
     lead.update!(outreach_state: { 'reviewer_id' => editor.id })
@@ -51,7 +53,12 @@ begin
 
         token = Nokogiri::HTML(browser.response.body).at_css('meta[name="csrf-token"]')['content']
         Thread.current[:pending_crm_edit] = [ready, resume]
-        browser.patch(path, params: { authenticity_token: token, lead: { version: version, note: 'Do not persist' } })
+        if operation == 'outreach'
+          browser.post("/lead_intelligence/#{lead.id}/outreach?business=#{business.key}",
+            params: { authenticity_token: token, conversation: { version: version, operation: 'edit', channel: 'manual', body: 'Do not persist' } })
+        else
+          browser.patch(path, params: { authenticity_token: token, lead: { version: version, note: 'Do not persist' } })
+        end
         browser.response.status
       end
     end
@@ -67,11 +74,13 @@ begin
       resume << true
       request.join
     end
-    raise "FAIL pending legacy edit after #{change}" unless request.value == 404 && lead.reload.review_notes.empty?
+    raise "FAIL pending #{operation} after #{change} (HTTP #{request.value})" unless request.value == 404 &&
+      lead.reload.review_notes.empty? && lead.response_draft.blank? && !lead.conversation_entries.exists?
 
-    puts "PASS pending legacy edit denied after #{change}"
+    puts "PASS pending #{operation} denied after #{change}"
   end
 ensure
+  lead&.conversation_entries&.delete_all
   lead&.destroy!
   users.each(&:destroy!)
 end

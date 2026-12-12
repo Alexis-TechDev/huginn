@@ -64,6 +64,7 @@ module LeadIntelligence
         reference = "gateway-#{intent.id}"
         return if lead.conversation_entries.exists?(channel:'email', reference:reference)
         entry = lead.conversation_entries.create!(kind:'outbound', channel:'email', reference:reference, body:draft)
+        lead.update!(updated_at: lead.next_crm_timestamp)
         ApprovedEmailJob.perform_later(entry.id)
       end
     end

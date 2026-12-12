@@ -8,7 +8,7 @@
   <%= render 'layouts/dfs_metadata' %>
   <script src="/dfs-workspace.js" defer></script>
 </head>
-<body class="dfs-app">
+<body class="dfs-app" data-crm-recovery-path="<%= request.get? ? request.fullpath : (@lead ? lead_intelligence_path(@lead, business: @business) : lead_intelligence_index_path) %>">
 <a class="skip" href="#workspace">Skip to content</a>
 <div class="shell">
   <aside class="sidebar">

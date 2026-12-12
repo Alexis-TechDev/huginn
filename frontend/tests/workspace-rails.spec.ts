@@ -1,10 +1,11 @@
 import { test, expect as browserExpect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 
 test("real Rails workspace, two scoped businesses, lead navigation and sign-out", async ({
   page,
 }) => {
-  test.setTimeout(150000);
+  test.setTimeout(360000);
   const expect = browserExpect.configure({ timeout: 20000 });
   const base = process.env.DFS_BROWSER_URL;
   test.skip(!base, "Requires the isolated Rails browser fixture runner");
@@ -271,6 +272,91 @@ test("real Rails workspace, two scoped businesses, lead navigation and sign-out"
   await page.unroute(editUrl);
   await page.goto(base + devforgeLeadPath);
   await expect(page.getByLabel("Human note")).toHaveValue("");
+  const fixtureContainer = process.env.DFS_BROWSER_CONTAINER;
+  if (fixtureContainer) {
+    const conversationVersion = completed.lead.version;
+    const conversationUrl =
+      base +
+      "/lead_intelligence/" +
+      leadId +
+      "/outreach.json?business=devforge";
+    const drafts = await Promise.all(
+      ["First synthetic draft", "Second synthetic draft"].map((body) =>
+        page.request.post(conversationUrl, {
+          headers: { "X-CSRF-Token": csrf! },
+          data: {
+            conversation: {
+              operation: "edit",
+              channel: "manual",
+              body,
+              version: conversationVersion,
+            },
+          },
+          maxRedirects: 0,
+        }),
+      ),
+    );
+    expect(drafts.map((response) => response.status()).sort()).toEqual([
+      303, 409,
+    ]);
+    const board = await page.context().newPage();
+    const legacyUrl =
+      base +
+      "/lead_intelligence?section=Pipeline&business=devforge&view=board&lead_id=" +
+      leadId;
+    await board.goto(legacyUrl);
+    await board.getByLabel("Add a note").fill("Unsaved legacy note");
+    await page.getByLabel("Human note").fill("Unsaved React note");
+    execFileSync(
+      "docker",
+      [
+        "exec",
+        "-e",
+        "DFS_BROWSER_USER",
+        "-e",
+        "DFS_BROWSER_ACTION=revoke_devforge",
+        fixtureContainer,
+        "bundle",
+        "exec",
+        "rails",
+        "runner",
+        "spec/phase4b1_browser_fixture.rb",
+      ],
+      { stdio: "pipe", timeout: 120000 },
+    );
+    const card = board
+      .locator("[data-lead-update]")
+      .filter({ hasText: "Browser fixture devforge" });
+    const lane = board.locator('[data-drop-stage="lost"]');
+    const dragData = await board.evaluateHandle(() => new DataTransfer());
+    const legacyDenial = board.waitForResponse(
+      (response) => response.request().method() === "PATCH",
+    );
+    await card.dispatchEvent("dragstart", { dataTransfer: dragData });
+    await lane.dispatchEvent("dragover", { dataTransfer: dragData });
+    await lane.dispatchEvent("drop", { dataTransfer: dragData });
+    const v2Denial = page.waitForResponse(
+      (response) => response.request().method() === "PATCH",
+    );
+    await page.getByRole("button", { name: "Add internal note" }).click();
+    expect((await legacyDenial).status()).toBe(404);
+    expect((await v2Denial).status()).toBe(403);
+    await expect(
+      board.getByRole("heading", { name: "Workspace unavailable" }),
+    ).toBeVisible();
+    await expect(
+      board.locator(".lead-inspector, .board-scroll, textarea"),
+    ).toHaveCount(0);
+    await expect(board.getByText("Synthetic devforge request")).toHaveCount(0);
+    await expect(page.getByLabel("Human note")).toHaveCount(0);
+    await expect(page.getByText("Synthetic devforge request")).toHaveCount(0);
+    await board.getByRole("link", { name: "Open workspace" }).click();
+    await board.goBack();
+    await expect(
+      board.locator(".lead-inspector, .board-scroll, textarea"),
+    ).toHaveCount(0);
+    await board.close();
+  }
   await page.goto(base + "/workspace?business=properties");
   await page.locator("summary").click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();

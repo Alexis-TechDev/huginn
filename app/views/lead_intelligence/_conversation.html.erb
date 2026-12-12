@@ -15,6 +15,7 @@
   <% if @manageable.include?(lead.business) %>
     <% if lead.user_id == current_user.id %>
       <%= form_with url:outreach_lead_intelligence_path(lead,business:lead.business), scope: :conversation, local:true do |f| %>
+        <%= f.hidden_field :version, value: lead.crm_version, id: nil %>
         <%= f.hidden_field :operation,value:'assign' %><%= f.hidden_field :channel,value:'manual' %>
         <%= f.label :reference,'Assigned business reviewer',for:'assigned-reviewer' %>
         <%= f.select :reference, lead.business_record.memberships.where(role:%w[admin owner]).joins(:user).pluck('users.username','users.id'), {selected:lead.assigned_reviewer.id}, id:'assigned-reviewer' %>
@@ -22,14 +23,15 @@
       <% end %>
     <% end %>
     <% if LeadIntelligence::ApprovedEmail.enabled?(lead) && lead.approved_draft.present? && lead.approved_draft == lead.response_draft && state['email_invitation'] && !state['stopped'] && state.dig('modes','email') != 'draft_only' %>
-      <%= button_to 'Queue approved email (delivery disabled)', outreach_lead_intelligence_path(lead,business:lead.business), params:{conversation:{operation:'send_email',reference:Digest::SHA256.hexdigest(lead.approved_draft)}} %>
+      <%= button_to 'Queue approved email (delivery disabled)', outreach_lead_intelligence_path(lead,business:lead.business), params:{conversation:{operation:'send_email',reference:Digest::SHA256.hexdigest(lead.approved_draft),version:lead.crm_version}} %>
     <% end %>
     <%= form_with url: outreach_lead_intelligence_path(lead, business:lead.business), scope: :conversation, local:true do |f| %>
+      <%= f.hidden_field :version, value: lead.crm_version, id: nil %>
       <%= f.label :operation, 'Reviewer action' %>
-      <%= f.select :operation, [['Record received message','inbound'],['Suggest next question','recommend'],['Set channel to draft only','draft_only'],['Require channel approval','approval_required'],['Authorize ongoing invited email replies','automated'],['Save edited draft','edit'],['Reject draft','reject'],['Record stated requirements','requirements'],['Record stated timeline','timeline'],['Record stated budget','budget'],['Record preferred contact method','preferred_contact_method'],['Record voluntarily supplied phone','phone'],['Record voluntarily supplied email','email'],['Verify invitation to email recorded address','permit_email'],['Verify explicit call permission','consent'],['Revoke call permission','revoke'],['Qualify for human contact','handoff'],['Take over conversation','takeover'],['Return to AI drafting','return'],['Stop outreach','stop']] %>
+      <%= f.select :operation, [['Record received message','inbound'],['Suggest next question','recommend'],['Set channel to draft only','draft_only'],['Require channel approval','approval_required'],['Authorize ongoing invited email replies','automated'],['Save edited draft','edit'],['Reject draft','reject'],['Record stated requirements','requirements'],['Record stated timeline','timeline'],['Record stated budget','budget'],['Record preferred contact method','preferred_contact_method'],['Record voluntarily supplied phone','phone'],['Record voluntarily supplied email','email'],['Verify invitation to email recorded address','permit_email'],['Verify explicit call permission','consent'],['Revoke call permission','revoke'],['Qualify for human contact','handoff'],['Take over conversation','takeover'],['Return to AI drafting','return'],['Stop outreach','stop']], selected: ('edit' if @submitted_draft) %>
       <%= f.label :channel %><%= f.select :channel, LeadIntelligence::ConversationEntry::CHANNELS %>
       <%= f.label :reference, 'Original message reference for incoming messages, or CRM entry number for evidence' %><%= f.text_field :reference, maxlength:250 %>
-      <%= f.label :body, 'Message, draft or exact prospect quote' %><%= f.text_area :body, rows:3, maxlength:8000 %>
+      <%= f.label :body, 'Message, draft or exact prospect quote' %><%= f.text_area :body, value: @submitted_draft, rows:3, maxlength:8000, autocomplete:'off' %>
       <%= f.submit 'Save action' %>
     <% end %>
   <% end %>

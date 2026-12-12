@@ -42,15 +42,23 @@ module LeadIntelligence
       end
       return :duplicate unless lead
 
+      # Notification delivery updates these fields before optional enrichment.
+      notification_fields = %w[updated_at alert_status notified_at]
+      enrichment_snapshot = lead.attributes.except(*notification_fields)
       Processor.notify!(lead)
       local = ProviderAnalysis.local_providers(providers)
       if local.any?
         enriched = ProviderAnalysis.call(conversation, classification, local)
         lead.with_lock do
+          next unless lead.attributes.except(*notification_fields) == enrichment_snapshot
+
           changes = enriched.slice(:analysis_details, :ai_explanation)
-          changes[:response_draft] = enriched[:response_draft] if lead.response_draft == analysis[:response_draft] && lead.approved_draft.blank? && lead.conversation_entries.empty?
+          if lead.approved_draft.blank? && lead.conversation_entries.empty? &&
+              !lead.outreach_state.values_at('human_controlled', 'stopped').any?
+            changes[:response_draft] = enriched[:response_draft]
+          end
           changes[:analysis_details]['facebook'] = facebook if facebook
-          lead.update!(changes)
+          lead.update!(changes.merge(updated_at: lead.next_crm_timestamp))
         end
       end
       :created

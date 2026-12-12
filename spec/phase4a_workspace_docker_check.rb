@@ -148,6 +148,37 @@ ActiveRecord::Base.transaction do
       columns.first['total'] == 23 && columns.first['leads'].size == 8
   end
   own_url = "#{crm}/#{own.id}.json"
+  legacy_board = lambda do |**filters|
+    browser.get('/lead_intelligence', params: { business: 'devforge', section: 'Pipeline', view: 'board' }.merge(filters))
+    Nokogiri::HTML(browser.response.body)
+  end
+  check('legacy nonmatching source shows zero cards and zero in every lane') do
+    board = legacy_board.call(source: 'Nonmatching synthetic source')
+    badges = board.css('.lane-heading .pill')
+    badges.size == LeadIntelligence::Lead::PIPELINE.size &&
+      badges.all? { |badge| badge.text.strip == '0' } && board.css('[data-lead-update]').empty?
+  end
+  check('legacy source, stage, priority and date share the lane and card scope') do
+    board = legacy_board.call(source: own.source, stage: 'new', priority: own.priority, from: own.created_at.to_date.iso8601)
+    cards = board.css('[data-lead-update]')
+    badges = board.css('.lane-heading .pill')
+    cards.any? && cards.size == badges.sum { |badge| badge.text.to_i }
+  end
+  check('legacy board counts canonical and aliased statuses and excludes archived leads') do
+    source, stage = own.source, own.status
+    own.update!(source: 'Synthetic lane isolation')
+    try_status = lambda do |status|
+      own.update!(status: status)
+      legacy_board.call(source: own.source)
+    end
+    lane = '#lane-follow_up + .pill'
+    canonical = try_status.call('follow_up').at_css(lane)&.text&.strip
+    aliased = try_status.call('response_pending').at_css(lane)&.text&.strip
+    archived = try_status.call('archived')
+    own.update!(source: source, status: stage)
+    canonical == '1' && aliased == '1' && archived.css('[data-lead-update]').empty? &&
+      archived.css('.lane-heading .pill').all? { |badge| badge.text.strip == '0' }
+  end
   before = detail.call(own)
   check('detail preserves original source and evidence') { before['source_url'] == own.source_url && before['evidence'] == own.content }
   browser.get("#{crm}/#{other.id}.json", params: { business: 'properties' })
@@ -207,6 +238,42 @@ ActiveRecord::Base.transaction do
   end
   browser.patch(own_url, params: { operation: 'stage', edit_value: 'converted' }, headers: { 'X-CSRF-Token' => token }, as: :json)
   check('V2 missing version does not write') { browser.response.status == 422 && own.reload.status == 'qualified' }
+  outreach_path = "/lead_intelligence/#{own.id}/outreach?business=devforge"
+  conversation = lambda do |operation, version, body, reference = nil, path: outreach_path|
+    browser.post(path, params: { authenticity_token: token, conversation: {
+      operation: operation, channel: 'manual', body: body, reference: reference, version: version } })
+    browser.response.status
+  end
+  check('legacy conversation rejects a forged cross-business record') do
+    conversation.call('edit', own.reload.crm_version, 'Wrong record',
+      path: "/lead_intelligence/#{other.id}/outreach?business=devforge") == 404
+  end
+  check('legacy conversation rejects missing and malformed version tokens without activity') do
+    version = own.reload.crm_version
+    [nil, 'malformed'].all? { |bad| conversation.call('edit', bad, 'Invalid draft') == 422 } &&
+      own.reload.crm_version == version && !own.conversation_entries.exists?
+  end
+  check('legacy draft edit advances the version, recovers stale text and writes no false activity') do
+    own.update!(response_draft: 'Prior approved draft', approved_draft: 'Prior approved draft', approved_at: Time.current)
+    version = own.crm_version
+    count = own.conversation_entries.count
+    saved = conversation.call('edit', version, 'Current synthetic draft') == 303
+    stale = conversation.call('edit', version, 'Stale synthetic draft') == 409
+    markup = Nokogiri::HTML(browser.response.body)
+    saved && stale && markup.at_css('textarea[name="conversation[body]"]')&.text&.strip == 'Stale synthetic draft' &&
+      own.reload.crm_version != version && own.response_draft == 'Current synthetic draft' &&
+      own.approved_draft.nil? && own.conversation_entries.count == count + 1
+  end
+  check('received opt-out applies with a stale CRM version and duplicates are idempotent') do
+    version = own.crm_version
+    own.update!(updated_at: own.next_crm_timestamp)
+    reference = SecureRandom.uuid
+    first = conversation.call('inbound', version, 'Please stop', reference) == 303
+    current = own.reload.crm_version
+    first && own.outreach_state['stopped'] && current != version &&
+      conversation.call('inbound', version, 'Please stop', reference) == 303 &&
+      own.reload.crm_version == current && own.conversation_entries.where(reference: reference).count == 1
+  end
   after = detail.call(own)
   history = own.reload.review_notes.deep_dup
   check('strict timestamp ranges reject normalization without activity') do

@@ -103,7 +103,7 @@ module LeadIntelligence
         end
         entry = lead.conversation_entries.create!(kind: operation, channel: channel, body: body,
           reference: operation == 'inbound' ? reference : SecureRandom.uuid)
-        lead.update!(attrs.merge(outreach_state: state))
+        lead.update!(attrs.merge(outreach_state: state, updated_at: lead.next_crm_timestamp))
         HandoffNotificationJob.perform_later(entry.id) if operation == 'handoff'
         entry
       end

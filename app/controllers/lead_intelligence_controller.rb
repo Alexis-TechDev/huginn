@@ -1,7 +1,8 @@
 class LeadIntelligenceController < ApplicationController
   layout 'command_centre'
+  prepend_before_action :no_store
   before_action :workspace
-  before_action :load_lead, only: [:show, :analyze, :notify_lead, :outreach]
+  before_action :load_lead, only: [:show, :notify_lead]
   def index
     @section = params[:section].presence || 'Overview'
     raise ActiveRecord::RecordNotFound unless DfsInterfaceHelper::SECTIONS.keys.include?(@section)
@@ -37,7 +38,6 @@ class LeadIntelligenceController < ApplicationController
       through = pipeline_date(params[:through])
       @leads = @leads.where(created_at: from.in_time_zone..) if from
       @leads = @leads.where('created_at < ?', through.next_day.in_time_zone) if through
-      @board_counts = @leads.unscope(:order).group(:status).count if @board
     end
     if params[:source].present?
       @leads = @leads.where(source: params[:source].to_s.first(100))
@@ -54,6 +54,7 @@ class LeadIntelligenceController < ApplicationController
       @activity = @scope.where(created_at: start.in_time_zone..Time.current).pluck(:created_at).map { |time| time.in_time_zone.to_date }.tally
       @activity_days = (start..Date.current).to_a
     end
+    @board_counts = @leads.unscope(:order).group(:status).count if @board
     @leads = @leads.includes(:business_record).page(params[:page]).per(25)
     @receivers = current_user.agents.where(type: 'Agents::LeadDiscoveryAgent').select { |a| @keys.include?(a.options['business']) || (@business.nil? && a.options['business'].blank? && (@keys & LeadIntelligence::Lead::BUSINESSES).size == 2) }
     @customer_sources = current_user.agents.where(type:'Agents::CustomerSourceAgent').select { |agent| @keys.include?(agent.options['business']) }
@@ -70,17 +71,40 @@ class LeadIntelligenceController < ApplicationController
   def show; end
 
   def outreach
-    authorize_business!(@lead.business, manage: true)
-    fields = params.require(:conversation).permit(:operation, :channel, :body, :reference)
-    @lead.communication_actor = current_user
-    raise ActiveRecord::RecordNotFound if @lead.user_id != current_user.id && fields[:operation] == 'assign'
-    if fields[:operation] == 'send_email'
-      LeadIntelligence::ApprovedEmail.deliver!(@lead, fields[:reference], actor:current_user)
-    else
-      LeadIntelligence::Outreach.record!(@lead, **fields.to_h.symbolize_keys)
+    data = params[:conversation]
+    return head :unprocessable_entity unless data.is_a?(ActionController::Parameters)
+
+    fields = data.permit(:operation, :channel, :body, :reference, :version)
+    operation = fields[:operation]
+    version = fields.delete(:version)
+    result = LeadIntelligence::Lead.transaction do
+      lock_crm_lead!(manage: true)
+      raise ActiveRecord::RecordNotFound if operation == 'assign' && @lead.user_id != current_user.id
+
+      # Recording a received message can apply an opt-out. Restrictive safety
+      # actions must remain available even if another editor updated the lead.
+      unless %w[inbound revoke stop takeover draft_only].include?(operation)
+        next :missing_version unless canonical_crm_version?(version)
+        next :conflict unless version == @lead.crm_version
+      end
+
+      if operation == 'send_email'
+        LeadIntelligence::ApprovedEmail.deliver!(@lead, fields[:reference], actor: current_user)
+      else
+        LeadIntelligence::Outreach.record!(@lead, **fields.to_h.symbolize_keys)
+      end
+      :saved
     end
-    notice = fields[:operation] == 'send_email' ? 'Approved intent recorded. External delivery is disabled.' : 'Conversation saved'
-    redirect_to lead_intelligence_path(@lead, business: @lead.business, anchor: 'conversation'), notice: notice
+    case result
+    when :missing_version
+      return crm_edit_error('Reload the lead before saving.', :unprocessable_entity)
+    when :conflict
+      @submitted_draft = fields[:body] if operation == 'edit'
+      return crm_edit_error('This lead changed. Review the current conversation before saving again.', :conflict)
+    end
+
+    notice = operation == 'send_email' ? 'Approved intent recorded. External delivery is disabled.' : 'Conversation saved'
+    redirect_to lead_intelligence_path(@lead, business: @business, anchor: 'conversation'), status: :see_other, notice: notice
   rescue ArgumentError, ActiveRecord::RecordInvalid => error
     redirect_to lead_intelligence_path(@lead, business: @lead.business, anchor: 'conversation'), alert: error.message
   end
@@ -103,27 +127,18 @@ class LeadIntelligenceController < ApplicationController
     render json: {error: e.message}, status: :unprocessable_entity
   end
   def update
-    response.headers['Cache-Control'] = 'no-store'
     data = params[:lead]
     return head :unprocessable_entity unless data.is_a?(ActionController::Parameters)
 
-    @business ||= @scope.where(id: params[:id]).pick(:business)
-    raise ActiveRecord::RecordNotFound unless @business
-
     LeadIntelligence::Lead.transaction do
-      membership = LeadIntelligence::WorkspaceLeads.membership(current_user, @business, lock: true)
-      raise ActiveRecord::RecordNotFound unless membership
-
-      @lead = LeadIntelligence::WorkspaceLeads.visible_to(current_user, keys: [@business],
-        assigned_keys: membership.can_manage_sources? ? [@business] : []).lock.find(params[:id])
+      membership = lock_crm_lead!
       version = data[:version]
-      return crm_edit_error('Reload the lead before saving.', :unprocessable_entity) unless version.is_a?(String) && version.present? && version.bytesize <= 64
+      return crm_edit_error('Reload the lead before saving.', :unprocessable_entity) unless valid_crm_version?(version)
       unless version == @lead.crm_version
         @submitted_note = data[:note] if valid_crm_note?(data[:note])
         return crm_edit_error('This lead changed. Review the current details before saving again.', :conflict)
       end
 
-      @lead.communication_actor = current_user
       attrs = {}
       entries = []
       envelope = nil
@@ -187,8 +202,42 @@ class LeadIntelligenceController < ApplicationController
     redirect_to lead_intelligence_path(@lead), alert: e.message
   end
   def analyze
-    LeadIntelligence::Processor.analyze!(@lead)
-    redirect_to lead_intelligence_path(@lead), notice: 'Analysis updated'
+    version = params[:version]
+    result = LeadIntelligence::Lead.transaction do
+      lock_crm_lead!(owner_only: true)
+      next :invalid unless canonical_crm_version?(version)
+      next :stale unless version == @lead.crm_version
+    end
+    return crm_edit_error('Reload the lead before running analysis.', :unprocessable_entity) if result == :invalid
+    return analysis_conflict if result == :stale
+
+    attributes = begin
+      LeadIntelligence::Processor.analysis_attributes(@lead)
+    rescue LeadIntelligence::ProviderAnalysis::Unavailable
+      nil
+    end
+
+    result = LeadIntelligence::Lead.transaction do
+      lock_crm_lead!(owner_only: true)
+      next :stale unless version == @lead.crm_version
+      next :unavailable unless attributes
+
+      if @lead.outreach_state.values_at('human_controlled', 'stopped').any?
+        attributes.delete(:response_draft)
+      end
+      if attributes.key?(:response_draft) && attributes[:response_draft] != @lead.response_draft
+        attributes.merge!(approved_draft: nil, approved_at: nil)
+      end
+      @lead.update!(attributes.merge(
+        review_notes: @lead.review_notes + [crm_activity('analysis', 'Lead analysis updated.')],
+        updated_at: @lead.next_crm_timestamp
+      ))
+      :saved
+    end
+    return analysis_conflict if result == :stale
+    return crm_edit_error('Analysis is temporarily unavailable.', :service_unavailable) if result == :unavailable
+
+    redirect_to lead_intelligence_path(@lead, business: @business), status: :see_other, notice: 'Analysis updated'
   end
   def notify_lead
     LeadIntelligence::Processor.notify!(@lead)
@@ -266,6 +315,33 @@ class LeadIntelligenceController < ApplicationController
   end
 
   private
+
+  def lock_crm_lead!(manage: false, owner_only: false)
+    @business ||= @scope.where(id: params[:id]).pick(:business)
+    raise ActiveRecord::RecordNotFound unless @business
+
+    membership = LeadIntelligence::WorkspaceLeads.membership(current_user, @business, lock: true)
+    raise ActiveRecord::RecordNotFound unless membership && (!manage || membership.can_manage_sources?)
+
+    @manageable.delete(@business)
+    @manageable << @business if membership.can_manage_sources?
+    @lead = LeadIntelligence::WorkspaceLeads.visible_to(current_user, keys: [@business],
+      assigned_keys: owner_only ? [] : @manageable & [@business]).lock.find(params[:id])
+    @lead.communication_actor = current_user
+    membership
+  end
+
+  def valid_crm_version?(version)
+    version.is_a?(String) && version.present? && version.bytesize <= 64
+  end
+
+  def canonical_crm_version?(version)
+    version.is_a?(String) && version.match?(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z\z/)
+  end
+
+  def analysis_conflict
+    crm_edit_error('This lead changed. Review the current details before running analysis again.', :conflict)
+  end
 
   def valid_crm_note?(text)
     text.is_a?(String) && normalized_crm_note(text).bytesize <= LeadIntelligence::Lead::MAX_NOTE_BYTES && text.strip.present?
