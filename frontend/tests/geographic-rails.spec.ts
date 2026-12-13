@@ -93,6 +93,32 @@ test("keyboard location selection, explicit suggestions and confirmation at mobi
   );
 });
 
+test("remote delivery scope is saved separately from market coverage", async ({
+  page,
+}) => {
+  await openPolicy(page);
+  const coverage = page.getByRole("combobox", {
+    name: "Coverage",
+    exact: true,
+  });
+  await coverage.selectOption("remote");
+  const scope = page.getByRole("combobox", {
+    name: "Remote delivery",
+    exact: true,
+  });
+  await scope.selectOption("countries");
+  await page.getByRole("checkbox", { name: "Nigeria", exact: true }).check();
+  await page.getByRole("button", { name: "Review and save policy" }).click();
+  await page.getByRole("button", { name: "Confirm save" }).click();
+  await expect(page.getByText(/Saved revision \d+/)).toBeVisible();
+  await page.reload();
+  await expect(coverage).toHaveValue("remote");
+  await expect(scope).toHaveValue("countries");
+  await expect(
+    page.getByRole("checkbox", { name: "Nigeria", exact: true }),
+  ).toBeChecked();
+});
+
 test("permission denial keeps manual targeting available and prompts only on click", async ({
   page,
 }) => {

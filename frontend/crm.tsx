@@ -222,9 +222,16 @@ function LeadProfile({
           <p key={index}>
             {display(fact.dimension)} · {fact.place?.label ?? fact.excerpt} ·{" "}
             {display(fact.verification)} · {display(fact.provenance)}
-            {fact.superseded && " · Superseded"}
           </p>
         ))}
+        {lead.geography?.reviewer_correction && (
+          <p>
+            Reviewer interpretation ·{" "}
+            {lead.geography.reviewer_correction.place.label} ·{" "}
+            {lead.geography.reviewer_correction.reason} · Policy revision{" "}
+            {lead.geography.reviewer_correction.policy_revision}
+          </p>
+        )}
         <a href={lead.legacy_path}>
           Open lead details to review geographic evidence
         </a>

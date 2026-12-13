@@ -30,6 +30,8 @@ type Settings = {
   coverage: string;
   matching: "strict" | "flexible";
   remote_services: boolean;
+  remote_scope: "disabled" | "markets" | "worldwide" | "countries";
+  remote_countries: string[];
   targets: Target[];
 };
 type Policy = {
@@ -37,6 +39,7 @@ type Policy = {
   revision: number;
   settings: Settings;
   reference_points: ReferencePoint[];
+  remote_country_options: { id: string; label: string }[];
 };
 type View =
   | { status: "loading" | "denied" }
@@ -468,16 +471,49 @@ function PolicyEditor({
               </select>
             </label>
           </div>
-          <label className="flex min-h-11 items-center gap-2">
-            <input
-              type="checkbox"
-              checked={settings.remote_services}
-              onChange={(event) =>
-                change({ remote_services: event.target.checked })
-              }
-            />
-            Include remote-service opportunities
+          <label className="grid gap-1">
+            Remote delivery
+            <select
+              value={settings.remote_scope}
+              onChange={(event) => {
+                const scope = event.target.value as Settings["remote_scope"];
+                change({
+                  remote_scope: scope,
+                  remote_services: scope !== "disabled",
+                  remote_countries:
+                    scope === "countries" ? settings.remote_countries : [],
+                });
+              }}
+            >
+              <option value="disabled">Disabled</option>
+              <option value="markets">Within approved markets</option>
+              <option value="worldwide">Worldwide</option>
+              <option value="countries">Within selected countries only</option>
+            </select>
           </label>
+          {settings.remote_scope === "countries" && (
+            <fieldset className="grid gap-2">
+              <legend>Countries allowed for remote delivery</legend>
+              {initial.remote_country_options.map((country) => (
+                <label key={country.id} className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={settings.remote_countries.includes(country.id)}
+                    onChange={(event) =>
+                      change({
+                        remote_countries: event.target.checked
+                          ? [...settings.remote_countries, country.id]
+                          : settings.remote_countries.filter(
+                              (id) => id !== country.id,
+                            ),
+                      })
+                    }
+                  />
+                  {country.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <p>
             Exclusions take priority. Nearby suggestions only become targets
             after you add and save them.

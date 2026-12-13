@@ -15,11 +15,15 @@ module LeadIntelligence
       entry = for_lead(lead).order(id: :desc).first
       return {'status' => 'unknown', 'reason' => 'No geographic assessment is recorded.'} unless entry
 
-      entry.decision.merge('policy_revision' => entry.policy_revision, 'evidence' => entry.evidence)
+      source_evidence = entry.evidence.reject { |item| item['provenance'] == 'reviewer' }.map do |item|
+        status = {'verified' => 'explicit_claim', 'inferred' => 'inferred_metadata'}.fetch(item['verification'], item['verification'])
+        item.except('superseded').merge('verification' => status)
+      end
+      entry.decision.merge('policy_revision' => entry.policy_revision, 'evidence' => source_evidence)
     end
 
     def self.correction(lead)
-      for_lead(lead).where(origin: 'reviewer').order(id: :desc).first&.evidence&.find { |item| item['provenance'] == 'reviewer' }
+      for_lead(lead).where(origin: 'reviewer').order(id: :desc).first&.decision&.fetch('reviewer_correction', nil)
     end
   end
 end

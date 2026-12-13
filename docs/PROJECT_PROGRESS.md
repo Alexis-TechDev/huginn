@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4B.3B.1 · Geographic qualification corrections
+
+The corrective checkpoint evaluates exclusions across applicable source dimensions, separates remote delivery countries from local markets, and records reviewer interpretations independently of source claims. See the [follow-up report](PHASE_4B3B1_GEOGRAPHIC_SECURITY_REPORT.md) for verification and review scope.
+
 ## Phase 4B.3B · Geographic discovery enforcement
 
 The local candidate connects company geography to discovery, intake, enrichment and re-analysis. The [Phase 4B.3B report](PHASE_4B3B_GEOGRAPHIC_DISCOVERY_REPORT.md) records the disposable verification status and rollout requirements. Discovery history and command centre work remain deferred.

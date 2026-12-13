@@ -26,9 +26,11 @@ def check(description)
   puts "PASS #{description}"
 end
 
-def settings(*targets, matching: 'strict', coverage: 'selected', remote: false)
+def settings(*targets, matching: 'strict', coverage: 'selected', remote: false, scope: nil, remote_countries: [])
+  scope ||= remote ? 'markets' : 'disabled'
   LeadIntelligence::GeographicPolicy.normalize(
-    {'coverage' => coverage, 'matching' => matching, 'remote_services' => remote, 'targets' => targets})
+    {'coverage' => coverage, 'matching' => matching, 'remote_services' => scope != 'disabled',
+     'remote_scope' => scope, 'remote_countries' => remote_countries, 'targets' => targets})
 end
 
 def target(id, priority = 'primary', radius: nil)
@@ -99,9 +101,83 @@ check('strict and flexible differ for metadata but flexible never expands the co
 end
 check('remote-only and global do not accept unknown or excluded locations implicitly') do
   text = 'I need a custom app. I live in Ghana. Remote is fine.'
-  verdict('devforge', text, policy: settings(coverage: 'remote')) == 'remote' &&
+  verdict('devforge', text, policy: settings(coverage: 'remote')) == 'outside' &&
+    verdict('devforge', text, policy: settings(coverage: 'remote', scope: 'worldwide')) == 'remote' &&
     verdict('devforge', text, policy: settings(target('gh', 'excluded'), coverage: 'global', remote: true)) == 'excluded' &&
     verdict('devforge', 'I need a custom app.', policy: settings(coverage: 'global')) == 'unknown'
+end
+check('service exclusions apply across business, residence and delivery dimensions') do
+  policy = settings(target('ng-fct'), target('ng-lagos-state', 'excluded'))
+  [
+    'I need a website in Abuja. Our company is based in Lagos City.',
+    'I need a website in Abuja. I live in Lagos City.',
+    'I need a website in Abuja. Delivery to Lagos City.'
+  ].all? { |text| verdict('devforge', text, policy: policy) == 'excluded' }
+end
+check('distinct service and business locations can qualify once both clear exclusions') do
+  policy = settings(target('ng-fct'), target('ng-lagos-state', 'excluded'))
+  verdict('devforge', 'I need a website in Abuja. Our company is based in Ghana.', policy: policy) == 'primary' &&
+    verdict('devforge', 'I need a website in Abuja. Our company is based in an unnamed district.', policy: policy) == 'review'
+end
+check('property exclusions apply to purchase and property locations, with residence outside their scope') do
+  policy = settings(target('ng-rivers'), target('ng-lagos-state', 'excluded'))
+  verdict('properties', 'I need to buy land in Aluu. I live in Lagos City.', policy: policy) == 'primary' &&
+    verdict('properties', 'I need to buy land in Aluu. The property is located in Lagos City.', policy: policy) == 'excluded'
+end
+check('remote scope distinguishes approved markets, worldwide, and included countries') do
+  text = 'I need a custom app. Our business is based in Ghana. Remote only.'
+  local = settings(target('ng'), coverage: 'remote', scope: 'markets')
+  worldwide = settings(target('ng'), coverage: 'remote', scope: 'worldwide')
+  countries = settings(target('ng-fct'), coverage: 'remote', scope: 'countries', remote_countries: ['offline:ng'])
+  verdict('devforge', text, policy: local) == 'outside' &&
+    verdict('devforge', text, policy: worldwide) == 'remote' &&
+    verdict('devforge', text, policy: countries) == 'outside' &&
+    verdict('devforge', text.sub('Ghana', 'Lagos City'), policy: countries) == 'remote' &&
+    verdict('devforge', 'I need a website in Lagos City. Remote only.', policy: countries) == 'outside' &&
+    verdict('devforge', text.sub('Ghana', 'Abuja') + ' I reside in Ghana.', policy: countries) == 'outside'
+end
+check('country-only delivery requires an included country and legacy remote consent stays bounded') do
+  invalid = begin
+    settings(target('ng-lagos-state'), coverage: 'remote', scope: 'countries')
+    false
+  rescue LeadIntelligence::GeographicPolicy::Invalid
+    true
+  end
+  legacy = settings(target('ng'), coverage: 'remote', scope: 'markets').except('remote_scope')
+  invalid && verdict('devforge', 'I need a custom app. I live in Ghana. Remote only.', policy: legacy) == 'outside'
+end
+check('worldwide remote service requires an eligible explicit destination and clears exclusions') do
+  policy = settings(target('ng'), target('ng-lagos-state', 'excluded'), coverage: 'remote', scope: 'worldwide')
+  verdict('devforge', 'I need a website in Abuja. I live in Lagos City. Remote only.', policy: policy) == 'excluded' &&
+    verdict('devforge', 'I need a website in Ghana. Remote only.', policy: policy) == 'outside' &&
+    verdict('devforge', 'I need a website in an unnamed district. Remote only.', policy: policy) == 'review' &&
+    verdict('devforge', 'I need a website. Remote only.', policy: policy) == 'review' &&
+    verdict('devforge', 'I need a website in Abuja. The project is not fully remote.', policy: policy) == 'outside'
+end
+check('a named place resolves an explicit claim without independently verifying it') do
+  facts = evaluate('devforge', 'I need a website. Our office is located in Abuja.', metadata: 'Ghana').evidence
+  facts.any? { |item| item['verification'] == 'explicit_claim' && item['resolution'] == 'catalogue_match' &&
+    item['source_url'].end_with?('geographic-fixture') && item['excerpt'] == 'Abuja' && item['observed_at'].present? } &&
+    facts.any? { |item| item['verification'] == 'inferred_metadata' && item['provenance'] == 'source_metadata' }
+end
+check('contradictory, unrecognized, and ambiguous administrative qualifiers stay unresolved') do
+  lookup = LeadIntelligence::GeographicLookup.new
+  ['Abuja, Lagos State', 'Abuja, unknown district', 'Lagos City, Lagos', 'Port Harcourt, Rivers State',
+   'Abuja unknown district', 'Abuja, FCT, Nigeria,'].all? { |phrase| lookup.recognize(phrase).nil? } &&
+    lookup.recognize('Port Harcourt').fetch('id') == 'offline:ng-rivers' &&
+    lookup.recognize('Lagos City, Lagos State, Nigeria').fetch('id') == 'offline:ng-lagos'
+end
+check('an audited interpretation cannot dismiss an original applicable exclusion') do
+  evaluator = LeadIntelligence::GeographicAssessment.new
+  source = LeadIntelligence::Conversation.new(url: 'https://example.test/fixture',
+    content: 'I need a website in Lagos City.')
+  policy = settings(target('ng-fct'), target('ng-lagos-state', 'excluded'))
+  correction = evaluator.reviewer_correction(dimension: 'service_location', place: LeadIntelligence::GeographicLookup.new.find('offline:ng-abuja'),
+    source_url: source.url, revision: 1, lead_version: 'fixture-version', reason: 'The request includes a different delivery address.')
+  snapshot = LeadIntelligence::GeographicAssessment::Snapshot.new(settings: policy, revision: 1)
+  result = evaluator.call(source, {business: 'devforge'}, snapshot, correction: correction)
+  result.decision['status'] == 'excluded' && result.decision['reviewer_correction'] == correction &&
+    result.evidence.any? { |item| item['excerpt'] == 'Lagos City' && item['provenance'] == 'source_statement' }
 end
 check('precise coordinate pairs are removed from accepted source text before assessment') do
   source = LeadIntelligence::Conversation.new(url: 'https://example.test/named-market',
@@ -163,7 +239,7 @@ begin
     lead_status = admin_session.response.status
     admin_session.post("/lead_intelligence/#{lead.id}/correct_geography?business=#{first.key}",
       params: {authenticity_token: admin_token, geographic_review: {version: lead.crm_version,
-        place_id: 'offline:gh', dimension: 'business_location'}})
+        place_id: 'offline:gh', dimension: 'business_location', reason: 'Fixture justification for correction.'}})
     config_status == 200 && lead_status == 403 && admin_session.response.status == 404
   end
   browser, token = synthetic_session(owner, password)
@@ -177,17 +253,26 @@ begin
   end
   lead.update!(response_draft: 'Fixture human draft', approved_draft: 'Fixture human draft', approved_at: Time.current)
   version = lead.reload.crm_version
-  review = ->(value) do
+  original_outreach = lead.outreach_state.deep_dup
+  review = ->(value, reason = 'The fixture business clarified its location.') do
     browser.post("/lead_intelligence/#{lead.id}/correct_geography?business=#{first.key}",
       params: {authenticity_token: token, geographic_review: {version: value,
-        place_id: 'offline:ng-abuja', dimension: 'business_location'}})
+        place_id: 'offline:ng-abuja', dimension: 'business_location', reason: reason}})
     browser.response.status
   end
   check('corrections append an audit event without changing the original or protected draft state') do
-    review.call(version) == 303 && review.call(version) == 409 && decisions.for_lead(lead).count == 2 &&
-      original.reload.evidence.any? { |item| item['excerpt'] == 'Lagos City' && !item['superseded'] } &&
+    review.call(version, '') == 422 && review.call(version) == 303 && review.call(version) == 409 &&
+      decisions.for_lead(lead).count == 2 &&
+      original.reload.evidence.any? { |item| item['excerpt'] == 'Lagos City' } &&
+      decisions.for_lead(lead).order(:id).last.actor_id == owner.id &&
+      decisions.for_lead(lead).order(:id).last.evidence.map { |fact| fact.except('observed_at') } ==
+        original.evidence.map { |fact| fact.except('observed_at') } &&
+      decisions.correction(lead).values_at('dimension', 'lead_version', 'reason', 'policy_revision') ==
+        ['business_location', version, 'The fixture business clarified its location.', 1] &&
+      decisions.correction(lead)['observed_at'].present? &&
       decisions.correction(lead).dig('place', 'id') == 'offline:ng-abuja' &&
-      lead.reload.approved_draft == 'Fixture human draft' && lead.response_draft == 'Fixture human draft'
+      lead.reload.approved_draft == 'Fixture human draft' && lead.response_draft == 'Fixture human draft' &&
+      lead.outreach_state == original_outreach && lead.conversation_entries.empty?
   end
   check('an unauthorized feed cannot create a lead') do
     feed = owner.lead_intelligence_sources.create!(business: second.key, name: 'Fixture feed', feed_url: 'https://example.test/feed')

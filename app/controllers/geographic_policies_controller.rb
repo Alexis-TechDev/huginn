@@ -52,7 +52,8 @@ class GeographicPoliciesController < ApplicationController
       policy = Policy.find_or_initialize_by(business: @company)
       next :stale unless policy.revision.to_i == fields[:revision]
 
-      if policy.new_record? || policy.settings != settings
+      existing = Policy.with_remote_defaults(policy.settings || {})
+      if policy.new_record? || existing != settings
         policy.update!(settings: settings, revision: policy.revision.to_i + 1)
         policy.events.create!(actor_id: current_user.id, revision: policy.revision, settings: settings)
       end
@@ -85,8 +86,10 @@ class GeographicPoliciesController < ApplicationController
     rescue Lookup::Unavailable
       []
     end
-    settings = policy&.settings || Policy.default_for(@company.key, lookup: Lookup.new(provider: Lookup::Catalogue.new))
-    {company: @company.key, revision: policy&.revision || 0, settings: settings, reference_points: references}
+    catalogue = Lookup::Catalogue.new
+    settings = policy&.settings || Policy.default_for(@company.key, lookup: Lookup.new(provider: catalogue))
+    {company: @company.key, revision: policy&.revision || 0, settings: Policy.with_remote_defaults(settings),
+     reference_points: references, remote_country_options: catalogue.countries.map { |country| country.slice('id', 'label') }}
   end
 
   def prevent_caching

@@ -9,6 +9,7 @@ module LeadIntelligence
 
     COVERAGES = %w[selected nationwide international global remote].freeze
     PRIORITIES = %w[primary secondary excluded].freeze
+    REMOTE_SCOPES = %w[disabled markets worldwide countries].freeze
     MAX_TARGETS = 20
     RADIUS = (1..250).freeze
 
@@ -25,12 +26,14 @@ module LeadIntelligence
         'coverage' => key == 'devforge' ? 'international' : 'selected',
         'matching' => 'strict',
         'remote_services' => key == 'devforge',
+        'remote_scope' => key == 'devforge' ? 'worldwide' : 'disabled',
+        'remote_countries' => [],
         'targets' => selected.map { |id, priority| {'place' => lookup.find("offline:#{id}"), 'priority' => priority, 'shape' => 'boundary', 'radius_km' => nil} }
       }
     end
 
     def self.normalize(input, lookup: GeographicLookup.new)
-      unless input.is_a?(Hash) && (input.keys - %w[coverage matching remote_services targets revision]).empty? &&
+      unless input.is_a?(Hash) && (input.keys - %w[coverage matching remote_services remote_scope remote_countries targets revision]).empty? &&
           COVERAGES.include?(input['coverage']) && %w[strict flexible].include?(input['matching']) &&
           [true, false].include?(input['remote_services']) && input['targets'].is_a?(Array) &&
           input['targets'].size <= MAX_TARGETS
@@ -42,6 +45,14 @@ module LeadIntelligence
       raise Invalid, 'Choose one priority per location.' unless ids.uniq == ids
 
       included = targets.reject { |target| target['priority'] == 'excluded' }
+      scope = remote_scope(input)
+      countries = input.fetch('remote_countries', [])
+      unless REMOTE_SCOPES.include?(scope) && input['remote_services'] == (scope != 'disabled') &&
+          countries.is_a?(Array) && countries.size <= MAX_TARGETS && countries.uniq == countries &&
+          (scope == 'countries' ? countries.any? : countries.empty?) &&
+          countries.all? { |id| id.is_a?(String) && lookup.find(id)&.fetch('kind') == 'country' }
+        raise Invalid, 'Choose a remote delivery scope and select catalogue countries for country-only delivery.'
+      end
       if input['coverage'] == 'nationwide'
         countries = included.select { |target| target['place']['kind'] == 'country' }
         country = countries.first if countries.one?
@@ -55,7 +66,16 @@ module LeadIntelligence
         raise Invalid, 'Add a primary or secondary location for this coverage.'
       end
 
-      input.slice('coverage', 'matching', 'remote_services').merge('targets' => targets)
+      input.slice('coverage', 'matching', 'remote_services').merge(
+        'targets' => targets, 'remote_scope' => scope, 'remote_countries' => countries.sort)
+    end
+
+    def self.remote_scope(settings)
+      settings.fetch('remote_scope') { settings['remote_services'] == true ? 'markets' : 'disabled' }
+    end
+
+    def self.with_remote_defaults(settings)
+      settings.merge('remote_scope' => remote_scope(settings), 'remote_countries' => settings.fetch('remote_countries', []))
     end
 
     def self.normalize_target(target, lookup)

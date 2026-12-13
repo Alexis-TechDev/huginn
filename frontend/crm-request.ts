@@ -30,8 +30,14 @@ export type Detail = Lead & {
       excerpt: string;
       verification: string;
       provenance: string;
-      superseded?: boolean;
     }[];
+    reviewer_correction?: {
+      dimension: string;
+      place: { label: string };
+      reason: string;
+      observed_at: string;
+      policy_revision: number;
+    } | null;
   };
   owner: string;
   reviewer: string;
@@ -78,15 +84,22 @@ const activity = (v: unknown) =>
 const geographicEvidence = (v: unknown) =>
   object(v) &&
   [v.dimension, v.excerpt, v.verification, v.provenance].every(str) &&
-  (v.place === null || (object(v.place) && str(v.place.label))) &&
-  (v.superseded === undefined || typeof v.superseded === "boolean");
+  (v.place === null || (object(v.place) && str(v.place.label)));
+const geographicCorrection = (v: unknown) =>
+  object(v) &&
+  [v.dimension, v.reason, v.observed_at].every(str) &&
+  object(v.place) &&
+  str(v.place.label) &&
+  count(v.policy_revision);
 const geography = (v: unknown) =>
   object(v) &&
   [v.status, v.reason].every(str) &&
   (v.market === undefined || nullable(v.market)) &&
   (v.dimension === undefined || nullable(v.dimension)) &&
   (v.policy_revision === undefined || count(v.policy_revision)) &&
-  (v.evidence === undefined || array(v.evidence, geographicEvidence));
+  (v.evidence === undefined || array(v.evidence, geographicEvidence)) &&
+  (v.reviewer_correction == null ||
+    geographicCorrection(v.reviewer_correction));
 const httpUrl = (v: unknown) => {
   if (v === null) return true;
   if (!str(v)) return false;

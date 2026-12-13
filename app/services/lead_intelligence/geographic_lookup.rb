@@ -32,34 +32,18 @@ module LeadIntelligence
       # Resolve a location phrase beginning with a known name. Use the common
       # administrative area for an unqualified city/LGA name shared by both.
       def recognize(text)
-        name, *qualifiers = text.split(',', 4).map { |part| normalize(part) }
+        name, *qualifiers = text.split(',', -1).map { |part| normalize(part) }
         return if name.blank?
 
-        matches = ENTRIES.values.flat_map do |entry|
-          names = [entry.fetch('name'), *entry.fetch('aliases', [])].map { |value| normalize(value) }
-          names.filter_map do |candidate|
-            [entry, candidate] if name == candidate || name.start_with?("#{candidate} ")
-          end
-        end
-        longest = matches.map { |_, alias_name| alias_name.length }.max
-        longest_matches = matches.select { |_, alias_name| alias_name.length == longest }
-        entries = longest_matches.map(&:first).uniq
-        return if entries.empty?
+        entries = matching_entries(name)
+        qualifiers = qualifiers.map { |part| matching_entries(part) }
+        return if qualifiers.any? { |matches| !matches.one? }
 
-        suffix = name.delete_prefix(longest_matches.first.last).strip
-        kind = suffix.split.first
-        entries = entries.select { |entry| entry['kind'] == kind } if KINDS.include?(kind)
-        qualifiers = qualifiers.filter_map do |part|
-          matches = ENTRIES.values.select do |entry|
-            ([entry['name']] + entry.fetch('aliases', [])).any? { |value| normalize(value) == part }
-          end
-          matches.presence
-        end
         entries = entries.select do |entry|
-          qualifiers.all? { |matches| ([entry, *ancestors(entry)] & matches).any? }
+          qualifiers.all? { |matches| ancestors(entry).include?(matches.first) }
         end
         return place(entries.first) if entries.one?
-        return if entries.empty?
+        return if entries.empty? || qualifiers.any?
 
         common = entries.map { |entry| [entry, *ancestors(entry)] }.reduce(:&)
         place(common.first) if common.any?
@@ -88,7 +72,20 @@ module LeadIntelligence
         ENTRIES.values.first(100).map { |entry| place(entry) }
       end
 
+      def countries
+        ENTRIES.values.select { |entry| entry['kind'] == 'country' }.map { |entry| place(entry) }
+      end
+
       private
+
+      def matching_entries(phrase)
+        ENTRIES.values.select do |entry|
+          [entry.fetch('name'), *entry.fetch('aliases', [])].any? do |value|
+            name = normalize(value)
+            phrase == name || phrase == "#{name} #{entry.fetch('kind')}"
+          end
+        end
+      end
 
       def normalize(text)
         I18n.transliterate(text).downcase.tr('^a-z0-9', ' ').squish

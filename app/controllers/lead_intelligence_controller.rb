@@ -259,14 +259,20 @@ class LeadIntelligenceController < ApplicationController
   end
 
   def correct_geography
-    fields = params.require(:geographic_review)
-    unless fields.is_a?(ActionController::Parameters) && canonical_crm_version?(fields[:version]) &&
-        LeadIntelligence::GeographicAssessment::DIMENSIONS.include?(fields[:dimension])
-      return crm_edit_error('Choose a location and geographic dimension from the current lead.', :unprocessable_entity)
-    end
+    fields = params[:geographic_review]
+    reason = fields[:reason] if fields.is_a?(ActionController::Parameters)
+    valid = fields.is_a?(ActionController::Parameters) && canonical_crm_version?(fields[:version]) &&
+      LeadIntelligence::GeographicAssessment::DIMENSIONS.include?(fields[:dimension]) &&
+      reason.is_a?(String) && reason.bytesize <= 500 && reason.squish.length >= 10 &&
+      !reason.match?(LeadIntelligence::Conversation::COORDINATE_PAIR)
     snapshot = LeadIntelligence::Lead.transaction do
       lock_crm_lead!(manage: true, check_account: true)
+      next :invalid unless valid
+
       LeadIntelligence::GeographicAssessment.capture(@lead.business_record) if @lead.crm_version == fields[:version]
+    end
+    if snapshot == :invalid
+      return crm_edit_error('Choose a location and dimension and explain the correction without coordinates.', :unprocessable_entity)
     end
     return analysis_conflict unless snapshot
 
@@ -274,9 +280,13 @@ class LeadIntelligenceController < ApplicationController
     return crm_edit_error('Choose a location from the offline catalogue.', :unprocessable_entity) unless place
 
     evaluator = LeadIntelligence::GeographicAssessment.new
-    fact = evaluator.reviewer_fact(fields[:dimension], place, @lead.source_url, snapshot.revision)
+    correction = evaluator.reviewer_correction(dimension: fields[:dimension], place: place, source_url: @lead.source_url,
+      revision: snapshot.revision, lead_version: fields[:version], reason: reason.squish)
     conversation, classification = LeadIntelligence::Processor.analysis_input(@lead)
-    assessment = evaluator.call(conversation, classification, snapshot, correction: fact)
+    assessment = evaluator.call(conversation, classification, snapshot, correction: correction)
+    unless assessment.decision['reviewer_correction']
+      return crm_edit_error('Choose a dimension recorded in the original source.', :unprocessable_entity)
+    end
     saved = LeadIntelligence::Lead.transaction do
       lock_crm_lead!(manage: true, check_account: true)
       next false unless @lead.crm_version == fields[:version] &&
@@ -288,7 +298,7 @@ class LeadIntelligenceController < ApplicationController
     return analysis_conflict unless saved
 
     redirect_to lead_intelligence_path(@lead, business: @business), status: :see_other, notice: 'Geographic review saved'
-  rescue LeadIntelligence::Conversation::Invalid, ActionController::ParameterMissing
+  rescue LeadIntelligence::Conversation::Invalid
     crm_edit_error('The geographic review could not be saved.', :unprocessable_entity)
   rescue LeadIntelligence::GeographicLookup::Unavailable
     crm_edit_error('The geographic catalogue is temporarily unavailable.', :service_unavailable)

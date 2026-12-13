@@ -8,18 +8,22 @@ module LeadIntelligence
     end
 
     DIMENSIONS = %w[residence business_location post_location service_location property_location purchase_destination delivery_location].freeze
+    PROPERTY_DIMENSIONS = %w[purchase_destination property_location].freeze
+    SERVICE_DIMENSIONS = %w[service_location delivery_location business_location residence].freeze
+    RECEIVING_DIMENSIONS = %w[service_location delivery_location].freeze
     STATEMENTS = {
       'residence' => /\b(?:i|we) (?:live|reside|am based|are based) in (.{1,130})/i,
       'business_location' => /\b(?:our|my|the) (?:company|business|office) (?:is )?(?:based |located )?in (.{1,130})/i,
       'post_location' => /\b(?:post location|posted from)\s*[: ]\s*(.{1,130})/i,
       'purchase_destination' => /\b(?:buy|purchase|acquire|invest in|want|need|seeking|looking for|considering)\b.{0,80}?\b(?:land|plots?|propert(?:y|ies)|house|home|apartment|real estate)\b.{0,25}?\b(?:in|at)\s+(.{1,130})/i,
-      'property_location' => /\b(?:land|plots?|property|house|apartment) (?:located |situated )?(?:in|at) (.{1,130})/i,
+      'property_location' => /\b(?:land|plots?|property|house|apartment) (?:is )?(?:located |situated )?(?:in|at) (.{1,130})/i,
       'delivery_location' => /\b(?:deliver(?:y|ed)?|ship(?:ped|ping)?) (?:to|in) (.{1,130})/i,
       'service_location' => /\b(?:need|want|looking for|seeking|website|web developer|software|developer|application|app|training|services?|installation|on[- ]site)\b.{0,65}?\b(?:in|at) (.{1,130})/i
     }.freeze
     PROPERTY_INTENT = /\b(?:land|property|real estate|properties|plot)\b/i
     REMOTE = /\b(?:fully remote|remote (?:work|developer|development|position|service)|(?:can|may) work remotely|work from anywhere|open to remote|remote (?:is )?(?:fine|okay|accepted)|(?:remote|online) training)\b/i
-    IN_PERSON = /\b(?:on[- ]site|in[- ]person|not remote|no remote|remote (?:not|is not) (?:permitted|allowed|accepted|an option))\b/i
+    REMOTE_REQUIRED = /\b(?:fully remote|remote[- ]only|remote (?:only|required)|must (?:be remote|work remotely))\b/i
+    IN_PERSON = /\b(?:on[- ]site|in[- ]person|(?:not|no) (?:fully )?remote|remote (?:is )?(?:not (?:permitted|allowed|accepted|an option)|unavailable)|(?:cannot|can't|can’t) work remotely)\b/i
     RADIUS_UNSUPPORTED = :unresolved
     REASONS = {
       'primary' => 'Evidence supports a primary market.',
@@ -53,115 +57,175 @@ module LeadIntelligence
     def call(conversation, classification, snapshot, correction: nil)
       @revision = snapshot.revision
       @source_url = conversation.url
+      @correction = nil
       text = [conversation.title, conversation.content].uniq.join(". ")
-      evidence = extract(text, conversation.location)
-      if correction
-        evidence = evidence.map { |item| item['dimension'] == correction['dimension'] ? item.merge('superseded' => true) : item }
-        evidence << correction.merge('policy_revision' => @revision)
+      evidence, limited = extract(text, conversation.location)
+      if correction && evidence.any? { |item| item['dimension'] == correction['dimension'] }
+        @correction = correction
       end
-      remote_claim = text[REMOTE] unless text.match?(IN_PERSON)
-      evidence << fact('remote_service', remote_claim, 'source_statement', 'verified') if remote_claim
+      required_remote = text.gsub(IN_PERSON, ' ')[REMOTE_REQUIRED]
+      remote_claim = (required_remote || text[REMOTE]) unless text.match?(IN_PERSON)
+      evidence << fact('remote_service', remote_claim, 'source_statement', 'explicit_claim') if remote_claim
       if classification.nil?
         return result('review', nil, nil, evidence, reason: 'Commercial buyer intent needs review.')
       end
+      return result('review', nil, nil, evidence, reason: 'The source exceeds the geographic evidence limit.') if limited
+      if required_remote && !remote_claim
+        return result('conflicting', nil, nil, evidence, reason: 'The source gives incompatible delivery requirements.')
+      end
 
-      dimensions = if classification[:business] == 'properties' || classification[:intent].to_s.match?(PROPERTY_INTENT)
-                     %w[purchase_destination property_location]
-                   else
-                     %w[service_location delivery_location business_location residence post_location]
-                   end
-      # Two explicit statements about the same request destination may conflict.
-      # Residence never overrides a requested property or service location.
-      relevant = dimensions.lazy.map do |dimension|
-        evidence.select { |item| item['dimension'] == dimension && !item['superseded'] }
-      end.find(&:any?) || []
-      evaluate(snapshot, relevant, evidence, remote_claim.present?)
+      property = classification[:business] == 'properties' || classification[:intent].to_s.match?(PROPERTY_INTENT)
+      dimensions = property ? PROPERTY_DIMENSIONS : SERVICE_DIMENSIONS
+      evaluate(snapshot, dimensions, evidence, remote_claim.present?, required_remote.present?)
     rescue GeographicLookup::Unavailable
       result('review', nil, nil, [])
     end
 
-    def reviewer_fact(dimension, place, source_url, revision)
+    def reviewer_correction(dimension:, place:, source_url:, revision:, lead_version:, reason:)
       @source_url, @revision = source_url, revision
-      fact(dimension, 'Reviewer selected a catalogue place', 'reviewer', 'verified', place)
+      fact(dimension, reason, 'reviewer', 'reviewer_interpretation', place).merge(
+        'reason' => reason, 'lead_version' => lead_version)
     end
 
     private
 
     def extract(text, location)
-      clauses = text.split(/[.!?;]+|\s+(?:but|and)\s+(?=(?:i|we|my|our|want|need)\b)/i).first(150)
+      clauses = text.split(/[.!?;]+|\s+(?:but|and)\s+(?=(?:i|we|my|our|want|need)\b)/i)
+      limited = clauses.length > 150
       items = STATEMENTS.flat_map do |dimension, pattern|
-        clauses.filter_map { |clause| clause.match(pattern) }.first(4).flat_map do |match|
+        matches = clauses.first(150).filter_map { |clause| clause.match(pattern) }
+        limited ||= matches.length > 4
+        matches.first(4).flat_map do |match|
           # Explicit alternatives remain separate evidence instead of choosing the first.
           match[1].split(/\s+(?:or|and)\s+(?:in\s+)?/i, 3).map do |candidate|
             if candidate.match?(/\A(?:not|outside|anywhere except)\b/i) || match.pre_match.match?(/\b(?:don't|do not|never|not|formerly|previously|used to)\b/i)
               fact(dimension, candidate, 'source_statement', 'unknown')
             else
               place = @lookup.recognize(candidate.strip)
-              fact(dimension, candidate, 'source_statement', place ? 'verified' : 'unknown', place)
+              fact(dimension, candidate, 'source_statement', place ? 'explicit_claim' : 'unknown', place)
             end
           end
         end
       end
       if location.present?
         place = @lookup.recognize(location)
-        items << fact('post_location', location, 'source_metadata', place ? 'inferred' : 'unknown', place)
+        items << fact('post_location', location, 'source_metadata', place ? 'inferred_metadata' : 'unknown', place)
       end
-      items.uniq { |item| item.values_at('dimension', 'place', 'excerpt', 'provenance') }
+      [items.uniq { |item| item.values_at('dimension', 'place', 'excerpt', 'provenance') }, limited]
     end
 
     def fact(dimension, excerpt, provenance, status, place = nil)
       {'dimension' => dimension, 'place' => place, 'excerpt' => excerpt.to_s.strip.first(160),
        'provenance' => provenance, 'verification' => status,
-       'confidence' => {'verified' => 'explicit', 'inferred' => 'metadata_only'}.fetch(status, 'insufficient'),
+       'resolution' => place && 'catalogue_match',
+       'confidence' => status,
        'source_url' => @source_url, 'observed_at' => @now.iso8601, 'policy_revision' => @revision}
     end
 
-    def evaluate(snapshot, relevant, evidence, remote)
+    def evaluate(snapshot, dimensions, evidence, remote, remote_required)
       settings = snapshot.settings
       targets = settings.fetch('targets')
       exclusions = targets.select { |target| target['priority'] == 'excluded' }
-      known = relevant.select { |item| item['place'] }.uniq { |item| item['place']['id'] }
-      # A precise, explicit exclusion takes precedence even over a contradictory claim.
-      excluded = known.product(exclusions).find { |item, target| match_rule(item['place'], target) == true }
+      applicable = evidence.select { |item| dimensions.include?(item['dimension']) }
+      applicable = evidence.select { |item| item['dimension'] == 'post_location' } if applicable.empty? && dimensions == SERVICE_DIMENSIONS
+      effective = if @correction && applicable.any? { |item| item['dimension'] == @correction['dimension'] }
+                    applicable.reject { |item| item['dimension'] == @correction['dimension'] } + [@correction]
+                  else
+                    applicable
+                  end
+      # A reviewer may refine targeting but cannot dismiss a source exclusion.
+      excluded = (applicable + effective).select { |item| item['place'] }.product(exclusions)
+        .find { |item, target| match_rule(item['place'], target) == true }
       return result('excluded', *excluded, evidence) if excluded
 
-      if conflict?(known)
-        conflict_evidence = evidence.map do |item|
-          relevant.include?(item) && item['place'] ? item.merge('verification' => 'conflicting') : item
-        end
-        return result('conflicting', known.first, nil, conflict_evidence)
+      groups = effective.group_by { |item| item['dimension'] }
+      conflicting = groups.values.find { |items| conflict?(items.select { |item| item['place'] }) }
+      if conflicting
+        marked = evidence.map { |item| conflicting.include?(item) ? item.merge('verification' => 'conflicting') : item }
+        return result('conflicting', conflicting.first, nil, marked)
       end
-      selected = known.min_by { |item| [item['verification'] == 'inferred' ? 1 : 0, -item['place']['parents'].length] }
-      if exclusions.any? && (!selected || exclusions.any? { |target| match_rule(selected['place'], target) == RADIUS_UNSUPPORTED })
-        return result('review', selected, nil, evidence, reason: 'An exclusion cannot be ruled out with the available geographic evidence.')
+
+      original_groups = applicable.group_by { |item| item['dimension'] }
+      if exclusions.any? && (original_groups.empty? || original_groups.values.any? { |items| exclusion_uncertain?(items, exclusions) } ||
+          groups.values.any? { |items| exclusion_uncertain?(items, exclusions) })
+        return result('review', nil, nil, evidence, reason: 'An exclusion cannot be ruled out with the available geographic evidence.')
       end
-      if relevant.any? { |item| item['verification'] == 'unknown' }
+
+      relevant = (dimensions + ['post_location']).filter_map { |dimension| groups[dimension] }.first || []
+      selected = strongest(relevant)
+      if relevant.any? { |item| item['place'].nil? }
         return result('unknown', selected, nil, evidence)
       end
 
-      remote_allowed = settings['remote_services'] || settings['coverage'] == 'remote'
-      if settings['coverage'] == 'remote'
-        return result(remote && remote_allowed ? 'remote' : 'outside', selected, nil, evidence)
-      end
-      if selected && (selected['verification'] == 'verified' || settings['matching'] == 'flexible')
-        inclusions = targets - exclusions
-        matched = inclusions.sort_by { |target| [target['priority'] == 'primary' ? 0 : 1, -target['place']['parents'].length] }
-          .find { |target| match_rule(selected['place'], target) == true }
-        return result(matched['priority'], selected, matched, evidence) if matched
-        return result('secondary', selected, nil, evidence) if settings['coverage'] == 'global'
-        if inclusions.any? { |target| match_rule(selected['place'], target) == RADIUS_UNSUPPORTED }
-          return result('review', selected, nil, evidence)
+      inclusions = targets - exclusions
+      status, market = market_match(selected, settings, inclusions, snapshot.default_international)
+      if remote && dimensions == SERVICE_DIMENSIONS
+        remote_status = remote_match(settings, inclusions, groups, status, snapshot.default_international)
+        return result('remote', selected, market, evidence) if remote_status == 'remote'
+        if remote_required || settings['coverage'] == 'remote'
+          return result(remote_status, selected, nil, evidence, reason: 'The remote delivery scope could not be satisfied.')
         end
       end
-      # Remote delivery never overrides an explicit excluded or unresolved
-      # local requirement. Source metadata alone does not establish residence.
-      if remote && remote_allowed && relevant.none? { |item| %w[service_location delivery_location property_location purchase_destination].include?(item['dimension']) }
-        return result('remote', selected, nil, evidence)
+      status = 'outside' if settings['coverage'] == 'remote' || remote_required
+      result(status, selected, market, evidence)
+    end
+
+    def strongest(items)
+      items.select { |item| item['place'] }.min_by do |item|
+        [item['verification'] == 'inferred_metadata' ? 1 : 0, -item['place']['parents'].length]
       end
-      return result('secondary', selected, nil, evidence) if snapshot.default_international && selected&.fetch('verification') == 'verified'
-      status = targets.empty? && settings['coverage'] == 'selected' ? 'review' :
-        (selected && selected['verification'] == 'verified' ? 'outside' : 'unknown')
-      result(status, selected, nil, evidence)
+    end
+
+    def exclusion_uncertain?(items, exclusions)
+      selected = strongest(items)
+      return true if !selected || items.any? { |item| item['place'].nil? || item['provenance'] == 'source_metadata' }
+
+      exclusions.any? { |target| match_rule(selected['place'], target) == RADIUS_UNSUPPORTED }
+    end
+
+    def market_match(item, settings, inclusions, default_international)
+      return ['review'] if inclusions.empty? && settings['coverage'] == 'selected'
+      return ['unknown'] unless item && (item['verification'] != 'inferred_metadata' || settings['matching'] == 'flexible')
+
+      place = item.fetch('place')
+      matches = inclusions.sort_by { |target| [target['priority'] == 'primary' ? 0 : 1, -target['place']['parents'].length] }
+        .map { |target| [match_rule(place, target), target] }
+      matched = matches.find { |match, _target| match == true }&.last
+      return [matched['priority'], matched] if matched
+      return ['review'] if matches.any? { |match, _target| match == RADIUS_UNSUPPORTED }
+      return ['secondary'] if settings['coverage'] == 'global' || default_international
+
+      ['outside']
+    end
+
+    def remote_match(settings, inclusions, groups, market_status, default_international)
+      scope = GeographicPolicy.remote_scope(settings)
+      return 'outside' if scope == 'disabled'
+      return 'review' unless GeographicPolicy::REMOTE_SCOPES.include?(scope)
+
+      local_destinations = groups.values_at(*RECEIVING_DIMENSIONS).compact
+      local_destinations.each do |items|
+        return 'review' if items.any? { |item| item['place'].nil? }
+        status, = market_match(strongest(items), settings, inclusions, default_international)
+        return status == 'outside' ? 'outside' : 'review' unless %w[primary secondary].include?(status)
+      end
+      return market_status == 'outside' ? 'outside' : 'review' if scope == 'markets' &&
+        !%w[primary secondary].include?(market_status)
+
+      if scope == 'countries'
+        countries = settings.fetch('remote_countries', [])
+        return 'review' unless countries.is_a?(Array) && countries.any? &&
+          countries.all? { |id| @lookup.find(id)&.fetch('kind') == 'country' }
+
+        locations = groups.values_at(*SERVICE_DIMENSIONS).compact.flatten
+        return 'review' if locations.empty? || locations.any? { |item| item['place'].nil? }
+        within_countries = locations.all? do |item|
+          place = item.fetch('place')
+          ([place['id'], *place['parents']] & countries).any?
+        end
+        return 'outside' unless within_countries
+      end
+      'remote'
     end
 
     def conflict?(items)
@@ -207,7 +271,8 @@ module LeadIntelligence
       Result.new(revision: @revision, evidence: evidence, decision: {
         'status' => status, 'reason' => reason, 'dimension' => item&.fetch('dimension') || ('remote_service' if status == 'remote'),
         'market' => target&.dig('place', 'label') || item&.dig('place', 'label'),
-        'relevance' => {'primary' => 'primary', 'secondary' => 'secondary', 'remote' => 'remote'}.fetch(status, 'unresolved')
+        'relevance' => {'primary' => 'primary', 'secondary' => 'secondary', 'remote' => 'remote'}.fetch(status, 'unresolved'),
+        'reviewer_correction' => @correction
       })
     end
   end

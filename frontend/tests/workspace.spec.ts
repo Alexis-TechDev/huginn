@@ -78,10 +78,17 @@ test("lead detail shows geographic evidence and its policy revision", async ({
                 dimension: "business_location",
                 place: { label: "Lagos, Nigeria" },
                 excerpt: "Lagos",
-                verification: "verified",
+                verification: "explicit_claim",
                 provenance: "source_statement",
               },
             ],
+            reviewer_correction: {
+              dimension: "business_location",
+              place: { label: "Abuja, Nigeria" },
+              reason: "The source clarified the service location.",
+              observed_at: "2030-06-01T10:00:00Z",
+              policy_revision: 2,
+            },
           },
         },
       },
@@ -91,8 +98,11 @@ test("lead detail shows geographic evidence and its policy revision", async ({
   await expect(
     page.getByRole("heading", { name: "Geographic assessment" }),
   ).toBeVisible();
+  await expect(
+    page.getByText(/Reviewer interpretation.*Abuja, Nigeria/),
+  ).toBeVisible();
   await expect(page.getByText(/primary market/)).toBeVisible();
-  await expect(page.getByText(/Nigeria.*Policy revision 2/)).toBeVisible();
+  await expect(page.getByText(/^Nigeria.*Policy revision 2/)).toBeVisible();
   await expect(
     page.getByText(/Lagos, Nigeria.*source statement/i),
   ).toBeVisible();

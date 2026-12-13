@@ -25,7 +25,11 @@
     <% if geography['market'] %><p><%= geography['market'] %> · <%= geography['dimension']&.humanize %> · Policy revision <%= geography['policy_revision'] %></p><% end %>
     <% Array(geography['evidence']).each do |fact| %>
       <p><strong><%= fact['dimension'].humanize %></strong> · <%= fact['place']&.fetch('label', nil) || fact['excerpt'] %>
-        · <%= fact['verification'].humanize %> · <%= fact['provenance'].humanize %><%= ' · Superseded' if fact['superseded'] %></p>
+        · <%= fact['verification'].humanize %> · <%= fact['provenance'].humanize %></p>
+    <% end %>
+    <% if (correction = geography['reviewer_correction']) %>
+      <p><strong>Reviewer interpretation</strong> · <%= correction['dimension'].humanize %> · <%= correction.dig('place', 'label') %></p>
+      <p><%= correction['reason'] %> · <%= correction['observed_at'] %> · Policy revision <%= correction['policy_revision'] %></p>
     <% end %>
     <% if @manageable.include?(lead.business) %>
       <%= form_with url: correct_geography_lead_intelligence_path(lead, business: lead.business), scope: :geographic_review, local: true do |f| %>
@@ -34,6 +38,8 @@
         <%= f.select :dimension, LeadIntelligence::GeographicAssessment::DIMENSIONS.map { |dimension| [dimension.humanize, dimension] } %>
         <%= f.label :place_id, 'Corrected catalogue location' %>
         <%= f.select :place_id, LeadIntelligence::GeographicLookup.new.review_places.map { |place| ["#{place['label']} · #{place['kind'].humanize}", place['id']] }, {include_blank: 'Choose a location'}, required: true %>
+        <%= f.label :reason, 'Reason for correction' %>
+        <%= f.text_area :reason, rows: 2, minlength: 10, maxlength: 500, required: true %>
         <%= f.submit 'Save geographic correction' %>
       <% end %>
     <% end %>
