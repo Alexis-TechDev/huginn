@@ -42,6 +42,12 @@ module LeadIntelligence
       Digest::SHA256.hexdigest(canonical_url)
     end
 
+    def fingerprints_for(business)
+      return [Digest::SHA256.hexdigest([business, canonical_url].join(':'))] if business.to_s.start_with?('client_')
+
+      [fingerprint, *legacy_fingerprints]
+    end
+
     def matches_host?(host)
       @host == host || @host.end_with?(".#{host}")
     end

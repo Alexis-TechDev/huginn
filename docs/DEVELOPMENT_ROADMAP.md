@@ -9,3 +9,7 @@
 7. **Communications and campaigns.** Reconcile external IDs, consent, approvals and human takeover before granting send authority.
 8. **Security and resilience.** Exercise cross-tenant denial, abuse handling, recovery, stop controls and end-to-end tests.
 9. **Owner-approved production release.** Agree monitoring, restore targets, rollback and operating costs before deployment.
+
+## Multi-company administration
+
+Phase 4B.2.3 consolidates multi-company administration and the persistent local workspace. Independent review of Phases 4B.2.2 and 4B.2.3 precedes Phase 4B.3. Existing production release gates remain in effect.

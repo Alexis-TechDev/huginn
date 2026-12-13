@@ -13,7 +13,7 @@ module LeadIntelligence
       'negotiating' => ['Negotiation', %w[negotiating]], 'converted' => ['Converted', %w[converted]],
       'lost' => ['Lost', %w[lost not_interested]]
     }.freeze
-    validates :business, inclusion: { in: BUSINESSES }
+    validates :business_record, presence: true, unless: -> { BUSINESSES.include?(business) }
     validates :status, inclusion: { in: STATUSES }
     validates :source, :source_url, :content, :fingerprint, presence: true
     validates :fingerprint, uniqueness: { scope: :user_id }

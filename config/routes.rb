@@ -99,6 +99,8 @@ Rails.application.routes.draw do
   end
 
   namespace :admin do
+    resources :companies, only: [:index, :new, :create, :edit, :update]
+    resources :company_memberships, only: [:index, :create]
     resources :users, except: :show do
       member do
         put :deactivate

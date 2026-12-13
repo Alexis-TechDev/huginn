@@ -1,0 +1,16 @@
+<% content_for :title, heading %>
+<div class="container"><div class="row"><div class="col-sm-8 col-md-6">
+  <h1><%= heading %></h1>
+  <% if @company.errors.any? %>
+    <div role="alert" class="alert alert-danger"><%= @company.errors.full_messages.to_sentence %></div>
+  <% end %>
+  <%= form_with model: @company, scope: :company, url: (@company.persisted? ? admin_company_path(@company) : admin_companies_path), local: true do |f| %>
+    <div class="form-group"><%= f.label :name, 'Company name' %><%= f.text_field :name, required: true, maxlength: 150, class: 'form-control' %></div>
+    <div class="form-group"><%= f.label :category, 'Industry' %><%= f.text_field :category, required: true, maxlength: 150, class: 'form-control' %></div>
+    <p id="term-help">Enter services, product features and search phrases, one per line or separated by commas. A buyer request in a source assigned to this company must match at least one term.</p>
+    <div class="form-group"><%= f.label :services, 'Services or product features' %><%= f.text_area :services, maxlength: 2000, rows: 4, class: 'form-control', aria: { describedby: 'term-help' } %></div>
+    <div class="form-group"><%= f.label :search_keywords, 'Lead-search keywords' %><%= f.text_area :search_keywords, maxlength: 2000, rows: 4, class: 'form-control', aria: { describedby: 'term-help' } %></div>
+    <%= f.submit 'Save company', class: 'btn btn-primary' %>
+    <%= link_to 'Cancel', admin_companies_path, class: 'btn btn-default' %>
+  <% end %>
+</div></div></div>

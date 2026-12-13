@@ -51,3 +51,7 @@ Extend page-specific contracts only as feature screens are implemented. Preserve
 Workspace navigation opens the lead list, pipeline and profile via the workspace shell. React uses bounded JSON requests to `/workspace/:business/leads` and its member route. Rails authorizes the route business and lead independently of the browser selection. The browser validates response scope and shape and sends the session CSRF token with a version on mutations. Under row locks the server compares that version and records the change with attributed activity in the existing review notes. See the [CRM and pipeline report](PHASE_4B2_CRM_PIPELINE_REPORT.md).
 
 Phase 4B.2.1 extends the same record version to legacy CRM forms and stage drops. Writes lock the active business, current membership and lead in that order. The server rechecks reviewer assignment before accepting the expected version. A stale legacy note returns HTTP 409 with the current authorized record and submitted note. The V2 profile keeps independent form drafts across successful edits, requires an authorized refresh on conflict and discards protected data and drafts after denial, session expiration or workspace changes. History and page restoration trigger fresh authorization. See the [integrity report](PHASE_4B21_CRM_INTEGRITY_REPORT.md) for contract coverage and release gates.
+
+## Multi-company administration
+
+The Rails administration pages expose Companies and Company access. The V2 workspace selector continues to read active memberships from the overview endpoint.

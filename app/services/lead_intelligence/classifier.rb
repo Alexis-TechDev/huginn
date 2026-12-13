@@ -50,6 +50,7 @@ module LeadIntelligence
         return if [OFFER, SELLER, JOB_SEEKER, NEGATION].any? { |pattern| text.match?(pattern) }
         return if text.match?(/\b(?:like and share|tag three friends|comment (?:yes|below) to|dm (?:me|us) for)\b/i)
       end
+      client = Business.find_by(key: businesses.first, active: true) if businesses.one? && businesses.first.to_s.start_with?('client_')
       text.split(/[.!?;\n]+|\s+but\s+/i).each do |sentence|
         next if sentence.match?(OFFER) || sentence.match?(NEGATION) || JOB_SEEKER.match?(sentence) || SELLER.match?(sentence)
         procurement = conversation.matches_host?('projects.worldbank.org') &&
@@ -65,6 +66,12 @@ module LeadIntelligence
         next unless requested || sentence.match?(EXPLORATORY)
 
         matches = SERVICES.select { |_service, (business, pattern)| businesses.include?(business) && sentence.match?(pattern) }
+        if client
+          client.search_terms.each do |term|
+            pattern = /(?<![[:alnum:]])#{Regexp.escape(term)}(?![[:alnum:]])/i
+            matches[term] = [client.key, pattern] if pattern.match?(sentence)
+          end
+        end
         if businesses.include?('devforge')
           matches['website development'] = ['devforge', ONLINE_REQUEST] if online
           matches['website maintenance'] = ['devforge', BROKEN_STORE] if repair
@@ -93,7 +100,7 @@ module LeadIntelligence
                 else
                   35
                 end
-        if filters.preferred_location?(conversation)
+        if !client && filters.preferred_location?(conversation)
           geography = [conversation.location, text].compact.join(' ')
           score += if business == 'devforge' && geography.match?(/\b(?:lagos|abuja|port harcourt|rivers state)\b/i)
                      10
@@ -110,7 +117,7 @@ module LeadIntelligence
         return {
           business: business, intent: service, score: score,
           ai_explanation: 'Rules detected an explicit request.',
-          response_draft: draft(business, service)
+          response_draft: draft(business, service, client&.name)
         }
       end
       nil
@@ -124,8 +131,8 @@ module LeadIntelligence
     end
     private_class_method :open_tender?
 
-    def self.draft(business, service)
-      name = business == 'devforge' ? 'DFS DevForge' : 'Alexis Prime Properties'
+    def self.draft(business, service, name = nil)
+      name ||= business == 'devforge' ? 'DFS DevForge' : 'Alexis Prime Properties'
       "Hi, I saw your post about #{service}. I’m the AI assistant for #{name}. Would you be open to sharing a little more about what you’re looking for?"
     end
     private_class_method :draft

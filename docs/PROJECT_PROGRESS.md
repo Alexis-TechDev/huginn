@@ -73,3 +73,17 @@ Legacy and V2 CRM writes check the same version under the current business, memb
 ## Phase 4B.2.2 · Legacy security and consistency
 
 Legacy stage denial now clears the protected document, conversation mutations check current authorization under the CRM locks, and filtered lane totals use the same authorized scope as the cards. Re-analyze verifies ownership and version before and after provider computation. On 2026-12-12 local verification passed Gates A and B with 113 PostgreSQL assertions and 19 Chrome tests, including real Rails-to-Chrome two-editor revocation. Phase 4B.3 awaits focused independent Astra review. [Legacy security report](PHASE_4B22_LEGACY_SECURITY_REPORT.md)
+
+## Local company access administration
+
+System admins can grant an existing user a member, admin or owner role in one active company at a time from Company access. Existing memberships retain their current roles. The local Rails and PostgreSQL request check in spec/company_access_docker_check.rb passed for separate company grants, invalid roles, duplicate submissions and denial of read and write access to a company admin. The localhost browser redirected a signed-out visitor to sign-in.
+
+## Client company search profiles
+
+System admins can add a client company in /admin/companies, describe its services or features, and edit the terms used to match buyer requests. Saving a company creates an owner membership for the administrator. Sources and additional user memberships are configured separately. New clients use explicitly company-scoped discovery and per-company duplicate detection. The two original companies keep their existing classification rules.
+
+The isolated Rails and PostgreSQL checks in spec/company_profiles_docker_check.rb and spec/company_access_docker_check.rb passed. Verification covered profile creation and edits, role restrictions, RSS source registration, a synthetic feed scan, seller rejection, shared source URLs across clients, and duplicate suppression within a company. The preview migration completed and the live localhost form route redirected signed-out requests to sign-in.
+
+## Phase 4B.2.3 · Multi-company consolidation
+
+The workspace now runs locally on persistent PostgreSQL storage. Reconciled memberships and restored records survived a PostgreSQL restart. An isolated restore of the encrypted pre-transition backup succeeded. Phase 4B.3 awaits independent review of both checkpoints. See the [multi-company consolidation report](PHASE_4B23_MULTI_COMPANY_CONSOLIDATION_REPORT.md) for verification and recovery outcomes.

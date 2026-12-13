@@ -16,3 +16,7 @@ The foundations are compatible under explicit synthetic composition, but remain 
 ## Phase 4A Rails-hosted frontend
 
 React, TypeScript and Tailwind now provide an opt-in overview at `/workspace`. Rails serves the shell and an explicit scoped summary, reuses Devise and CRM access rules, and owns all writes. Existing assets and routes continue to serve the CRM and Huginn tools. Node is used at build and test time. See [frontend architecture](FRONTEND_ARCHITECTURE.md).
+
+## Multi-company administration
+
+Client company workspaces use generated business keys and explicit source scope. Active memberships gate workspace access. Existing lead ownership and assigned-reviewer rules apply across the workspace.

@@ -13,7 +13,7 @@ module Agents
       order, or leave it empty to use local rules. Provider agents can be disabled
       and are called directly with a CRM prompt. Lead replies are stored as drafts.
 
-      Optional `business` restricts this receiver to devforge or properties.
+      Set `business` to the company's workspace key for company-specific discovery.
       `intent_filters` accepts keyword, language, location, and original-host
       lists. See the Lead Intelligence setup guide. Use separate receivers for
       sources requiring different filters or business scope.
@@ -29,8 +29,9 @@ module Agents
           providers.size == ids.size
         errors.add(:base, 'Select up to two distinct OpenAI LLM agents that you own')
       end
-      if options['business'].present? && !LeadIntelligence::Lead::BUSINESSES.include?(options['business'])
-        errors.add(:base, 'Business must be devforge or properties')
+      if options['business'].present? && !LeadIntelligence::Lead::BUSINESSES.include?(options['business']) &&
+          !user&.lead_intelligence_businesses&.exists?(active: true, key: options['business'])
+        errors.add(:base, 'Select an active company you belong to')
       end
       unless LeadIntelligence::IntentFilters.valid?(options.fetch('intent_filters', {}))
         errors.add(:base, 'Intent filters must use supported list options and a prefer or require location mode')
@@ -73,7 +74,7 @@ module Agents
     def self.providers_for(user, business)
       receivers = user.agents.where(type: sti_name).order(:id).to_a
       receiver = receivers.find { |agent| agent.options['business'] == business } ||
-        receivers.find { |agent| agent.options['business'].blank? }
+        (receivers.find { |agent| agent.options['business'].blank? } if LeadIntelligence::Lead::BUSINESSES.include?(business))
       receiver ? receiver.providers : []
     end
 

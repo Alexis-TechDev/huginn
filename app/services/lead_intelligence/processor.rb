@@ -5,13 +5,13 @@ require 'uri'
 module LeadIntelligence
   class Processor
     def self.ingest!(user:, business:, source:, source_url:, content:, title: nil, author: nil, location: nil, published_at: nil)
-      raise ArgumentError, 'Invalid business' unless Lead::BUSINESSES.include?(business)
+      raise ArgumentError, 'Invalid business' unless user.lead_intelligence_businesses.exists?(active: true, key: business)
       payload = {url: source_url, content: content, title: title, author: author, location: location, published_at: published_at}
       conversation = Conversation.new(payload)
       result = Discovery.ingest(user: user, business: business, source: source, payload: payload,
                                 filters: IntentFilters.new, providers: Agents::LeadDiscoveryAgent.providers_for(user,business))
       raise ArgumentError, 'No qualified request for this business' unless %i[created duplicate].include?(result)
-      user.lead_intelligence_leads.where(business:business).find_by!(fingerprint:[conversation.fingerprint,*conversation.legacy_fingerprints])
+      user.lead_intelligence_leads.where(business:business).find_by!(fingerprint: conversation.fingerprints_for(business))
     end
     def self.analysis_attributes(lead)
       conversation = Conversation.new(url: lead.source_url, title: lead.title, content: lead.content, location: lead.location)

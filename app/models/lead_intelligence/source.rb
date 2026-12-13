@@ -3,7 +3,7 @@ module LeadIntelligence
     self.table_name = 'lead_intelligence_sources'
     belongs_to :user
     belongs_to :business_record, class_name: 'LeadIntelligence::Business', foreign_key: :business, primary_key: :key, optional: true
-    validates :business, inclusion: { in: Lead::BUSINESSES }
+    validates :business_record, presence: true, unless: -> { Lead::BUSINESSES.include?(business) }
     validates :name, :feed_url, presence: true
     validate :public_https_url
 

@@ -5,7 +5,7 @@ module LeadIntelligence
 
     def self.call(provider, conversation, classification, details)
       service = classification.fetch(:intent)
-      business = BUSINESSES.fetch(classification.fetch(:business))
+      business = BUSINESSES.fetch(classification.fetch(:business)) { |key| Business.for_key(key).name }
       score = classification.fetch(:score)
       fixed = details.merge('business' => business, 'intent' => service, 'score' => score,
                             'priority' => Processor.priority_for(score))

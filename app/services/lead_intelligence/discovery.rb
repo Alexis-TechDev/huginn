@@ -3,16 +3,19 @@ module LeadIntelligence
     def self.ingest(user:, source:, payload:, providers: [], business: nil, filters: nil, facebook: nil)
       conversation = Conversation.new(payload)
       return :filtered if filters && !filters.accepts?(conversation)
+      businesses = user.lead_intelligence_businesses.where(active: true).pluck(:key)
+      businesses &= business ? [business] : Lead::BUSINESSES
+      return :irrelevant if businesses.empty?
+
       leads = user.lead_intelligence_leads
-      fingerprints = [conversation.fingerprint, *conversation.legacy_fingerprints]
+      fingerprints = conversation.fingerprints_for(business)
+      candidates = business.to_s.start_with?('client_') ? leads.where(business: business) : leads.where(business: Lead::BUSINESSES)
       duplicate = lambda do
-        leads.exists?(fingerprint: fingerprints) ||
-          (facebook && leads.where("analysis_details -> 'facebook' ->> 'object_id' = ?", facebook.fetch('object_id')).exists?)
+        candidates.exists?(fingerprint: fingerprints) ||
+          (facebook && candidates.where("analysis_details -> 'facebook' ->> 'object_id' = ?", facebook.fetch('object_id')).exists?)
       end
       return :duplicate if duplicate.call
 
-      businesses = user.lead_intelligence_businesses.where(active: true).pluck(:key)
-      businesses &= [business] if business
       classification = if filters
                          Classifier.call(conversation, businesses: businesses, filters: filters)
                        else
@@ -25,13 +28,17 @@ module LeadIntelligence
       return :irrelevant if priority == 'irrelevant'
 
       analysis[:analysis_details]['facebook'] = facebook if facebook
-      lead = user.with_lock do
+      lead = Lead.transaction do
+        if business.to_s.start_with?('client_') && !WorkspaceLeads.membership(user, business, lock: true)
+          next :irrelevant
+        end
+        user.lock!
         next if duplicate.call
 
         leads.create!(analysis.merge(
           source: source.to_s.first(100),
           source_url: conversation.url,
-          fingerprint: conversation.fingerprint,
+          fingerprint: fingerprints.first,
           title: conversation.title,
           content: conversation.content,
           author: conversation.author,
@@ -40,6 +47,7 @@ module LeadIntelligence
           priority: priority
         ))
       end
+      return :irrelevant if lead == :irrelevant
       return :duplicate unless lead
 
       # Notification delivery updates these fields before optional enrichment.

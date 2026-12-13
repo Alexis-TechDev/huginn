@@ -9,6 +9,7 @@ module LeadIntelligence
 
     def self.destination(business, channel)
       key = CHANNEL_SETTINGS.fetch(channel)
+      return ENV["#{key}_#{business.upcase}"].presence unless Lead::BUSINESSES.include?(business)
       ENV["#{key}_#{business.upcase}"].presence || ENV[key].presence
     end
 
@@ -18,7 +19,7 @@ module LeadIntelligence
     end
 
     def self.message(lead)
-      business = lead.business == 'devforge' ? 'DFS DevForge' : 'Alexis Prime Properties'
+      business = lead.business_record&.name || lead.business.humanize
       origin = ENV.fetch('LEAD_CRM_URL', 'http://localhost:3000').delete_suffix('/')
       origin = origin.sub(%r{\Ahttp://localhost(?=[:/]|\z)}, 'http://127.0.0.1')
       path = Rails.application.routes.url_helpers.lead_intelligence_path(lead)

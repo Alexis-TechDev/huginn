@@ -1,0 +1,19 @@
+<% content_for :title, 'Companies' %>
+<div class="container">
+  <h1>Companies</h1>
+  <p><%= link_to 'Add company', new_admin_company_path, class: 'btn btn-primary' %>
+     <%= link_to 'Grant company access', admin_company_memberships_path, class: 'btn btn-default' %></p>
+  <ul class="list-group">
+    <% @companies.each do |company| %>
+      <li class="list-group-item">
+        <strong><%= company.name %></strong> · <%= company.category %>
+        <% if company.active? && @manageable_ids.include?(company.id) %>
+          <%= link_to 'Discovery sources', lead_intelligence_index_path(business: company.key, section: 'Discovery') %>
+        <% end %>
+        <% if company.client_profile? %>
+          <%= link_to 'Edit search profile', edit_admin_company_path(company), aria: { label: "Edit search profile for #{company.name}" } %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+</div>

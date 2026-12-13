@@ -43,6 +43,10 @@ module LeadIntelligence
 
     def self.scan_source(user, source)
       result = Result.new(source: source, scanned: 0, created: 0, duplicate: 0, irrelevant: 0, invalid: 0)
+      if source.business.to_s.start_with?('client_') && !WorkspaceLeads.membership(user, source.business)
+        result.error = 'Inactive company or membership'
+        return result
+      end
       uri = Source.https_url(source.feed_url)
       raise FeedError, 'Only public HTTPS feed URLs are supported' unless uri
 
