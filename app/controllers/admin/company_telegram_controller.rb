@@ -72,6 +72,10 @@ class Admin::CompanyTelegramController < ApplicationController
     integration.preferences = preferences.uniq
   end
 
+  def with_notification_configuration(&block)
+    Telegram.with_delivery_policy(@company.key) { with_configuration(&block) }
+  end
+
   def add_destination(integration)
     chat_id = params[:chat_id]
     kind = params[:kind]
@@ -93,7 +97,7 @@ class Admin::CompanyTelegramController < ApplicationController
     end
 
     if operation == 'test'
-      authorized = with_configuration do
+      authorized = with_notification_configuration do
         Telegram.authorized_destination(@company, 'test', [id, revision], destination.id)
       end
       raise Telegram::Denied unless authorized
@@ -102,11 +106,9 @@ class Admin::CompanyTelegramController < ApplicationController
       Telegram.request(token, 'sendMessage', chat_id: chat_id, text: 'DFS Lead Intelligence Telegram configuration test.')
     elsif operation == 'verify_destination'
       allowed = bot_id && destination_access?(credential, bot_id, destination) do
-        with_configuration do |integration|
-          stop = LeadIntelligence::CommunicationGateway::Stop.lock.find_by(name: 'global')
-          policy = LeadIntelligence::CommunicationGateway::Policy.lock.find_by(business: @company.key)
+        with_notification_configuration do |integration|
           integration.id == id && integration.revision == revision && integration.verified_at &&
-            integration.destinations.exists?(id: destination.id) && stop&.stopped == false && !policy&.stopped?
+            integration.destinations.exists?(id: destination.id)
         end
       end
       raise Telegram::Denied unless allowed

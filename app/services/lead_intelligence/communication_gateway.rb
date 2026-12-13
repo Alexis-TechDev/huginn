@@ -56,18 +56,22 @@ module LeadIntelligence
       raise Denied unless %w[manual semi_autonomous bounded_autonomous].include?(autonomy) &&
         [true,false].include?(enabled) && [true,false].include?(stopped) && (!enabled || autonomy == 'manual') &&
         channels.is_a?(Array) && (channels - ['email']).empty?
-      policy = Policy.create_or_find_by!(business:business)
-      policy.with_lock do
-        policy.update!(enabled:enabled,stopped:stopped,autonomy:autonomy,channels:channels)
-        cancel_scope!(Intent.where(business:business),actor:actor,reason:'policy_changed')
-        audit('policy_configured',actor:actor,business:business)
+      # Serialize first-time policy creation with delivery checks that see no policy row.
+      Stop.find_by!(name:'global').with_lock do
+        policy = Policy.create_or_find_by!(business:business)
+        policy.with_lock do
+          policy.update!(enabled:enabled,stopped:stopped,autonomy:autonomy,channels:channels)
+          cancel_scope!(Intent.where(business:business),actor:actor,reason:'policy_changed')
+          audit('policy_configured',actor:actor,business:business)
+        end
       end
     end
 
     def self.global_stop!(actor:, stopped:)
       raise Denied unless actor.admin? && actor.active_for_authentication? && [true,false].include?(stopped)
-      Stop.find_by!(name:'global').with_lock do |record|
-        Stop.find_by!(name:'global').update!(stopped:stopped)
+      stop = Stop.find_by!(name:'global')
+      stop.with_lock do
+        stop.update!(stopped:stopped)
         cancel_scope!(Intent.all,actor:actor,reason:'global_stop') if stopped
         audit(stopped ? 'global_stopped' : 'global_released',actor:actor)
       end

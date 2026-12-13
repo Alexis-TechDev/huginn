@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4B.2.4.2 · Communication lock order
+
+Telegram dispatch and administrative sends use the same global stop and policy ordering as gateway dispatch. Two separate PostgreSQL connections verified contention on the stop row and cancellation during an in-flight gateway operation. See the [security report](PHASE_4B24_SECURITY_REPORT.md#phase-4b242--communication-lock-order) for evidence and the remaining independent review gate.
+
 ## Phase 4B.2.4 · Security corrections and commercial architecture
 
 The checkpoint addresses the five independent Phase 4B findings. The [security report](PHASE_4B24_SECURITY_REPORT.md) records the migrations, compatibility effects, test evidence and independent review gate. The [roadmap](DEVELOPMENT_ROADMAP.md) sequences geographic, central AI, subscription, payment and later private company capabilities.

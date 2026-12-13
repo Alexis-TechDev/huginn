@@ -38,7 +38,7 @@ module LeadIntelligence
 
       sent = false
       snapshot.last.each do |destination_id|
-        authorized = Integration.transaction do
+        authorized = with_delivery_policy(lead.business) do
           business = Business.lock.find_by(key: lead.business, active: true)
           next unless business
 
@@ -95,9 +95,21 @@ module LeadIntelligence
     end
     private_class_method :message
 
+    # Acquire communication controls before the caller takes company or lead locks.
+    def self.with_delivery_policy(business_key)
+      return if Integration.connection_pool.with_connection(&:transaction_open?)
+
+      Integration.transaction do
+        next unless CommunicationGateway::Stop.lock.find_by(name: 'global')&.stopped == false
+        next if CommunicationGateway::Policy.lock.find_by(business: business_key)&.stopped?
+
+        yield
+      end
+    end
+
+    # Called inside with_delivery_policy, with the company already locked.
     def self.authorized_destination(business, event, snapshot, destination_id)
-      return unless business.active? && CommunicationGateway::Stop.lock.find_by(name: 'global')&.stopped == false
-      return if CommunicationGateway::Policy.lock.find_by(business: business.key)&.stopped?
+      return unless business.active?
 
       integration = Integration.lock.find_by(id: snapshot[0], revision: snapshot[1], business_id: business.id, enabled: true)
       return unless integration&.verified_at && (event == 'test' || integration.preferences.include?(event))

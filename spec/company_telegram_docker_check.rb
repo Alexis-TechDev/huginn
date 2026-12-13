@@ -12,6 +12,8 @@ telegram.define_singleton_method(:request) do |credential, operation, **fields|
   when 'getChat'
     {'id' => fields[:chat_id].to_i, 'type' => fields[:chat_id] == 2002 ? 'private' : 'group'}
   when 'sendMessage'
+    raise 'Telegram transport ran inside a database transaction' if telegram::Integration.connection_pool.with_connection(&:transaction_open?)
+
     if fields[:text] == 'DFS Lead Intelligence destination verification.'
       {'chat' => {'id' => fields[:chat_id].to_s, 'type' => 'private'}, 'message_id' => 1}
     else
@@ -25,17 +27,20 @@ ENV.delete('DFS_COMPANY_TELEGRAM_LIVE')
 ENV['LEAD_TELEGRAM_CHAT_ID'] = 'shared-fixture'
 ENV['LEAD_TELEGRAM_BOT_TOKEN'] = 'synthetic-shared-credential'
 
-ActiveRecord::Base.transaction do
+stop = LeadIntelligence::CommunicationGateway::Stop.find_by!(name: 'global')
+was_stopped = stop.stopped?
+companies = []
+begin
   user = User.create!(username: "telegram_#{SecureRandom.hex(4)}", email: "#{SecureRandom.hex(6)}@example.test",
     password: SecureRandom.hex(24), invitation_code: User::INVITATION_CODES.first)
   user.user_credentials.create!(credential_name: 'reviewer_telegram_chat_id', credential_value: 'shared-reviewer-fixture')
-  companies = 2.times.map do |index|
+  2.times do |index|
     key = "client_#{SecureRandom.hex(8)}"
     company = LeadIntelligence::Business.create!(key: key, name: "Fixture #{index}", category: 'Synthetic', search_keywords: 'fixture')
+    companies << company
     company.memberships.create!(user: user, role: 'owner')
-    company
   end
-  LeadIntelligence::CommunicationGateway::Stop.find_by!(name: 'global').update!(stopped: false)
+  stop.update!(stopped: false)
 
   leads = companies.map do |company|
     user.lead_intelligence_leads.create!(business: company.key, priority: 'hot', source: 'Synthetic',
@@ -72,6 +77,9 @@ ActiveRecord::Base.transaction do
 
   pending = telegram.snapshot(companies.first, 'lead_alert', reviewer_id: user.id)
   event = {lead: configured, event: 'lead_alert', snapshot: pending}
+  configured.with_lock do
+    raise 'Nested delivery entered authorization' if telegram.deliver(**event)
+  end
   integration.update!(enabled: false)
   raise 'Disabled integration could dispatch' if telegram.deliver(**event)
   integration.update!(enabled: true)
@@ -149,6 +157,16 @@ ActiveRecord::Base.transaction do
   patch.call('verify_destination', destination_id: valid.id)
   patch.call('enable')
   raise 'Verified integration was not enabled' unless managed.reload.enabled? && valid.reload.verified_at
+  posted = deliveries.size
+  stop.update!(stopped: true)
+  managed.update!(last_verification_at: 1.minute.ago)
+  patch.call('test', destination_id: valid.id)
+  raise 'Administrative test bypassed global stop' unless deliveries.size == posted
+  stop.update!(stopped: false)
+  managed.update!(last_verification_at: 1.minute.ago)
+  patch.call('test', destination_id: valid.id)
+  raise 'Authorized administrative test did not send exactly once' unless deliveries.size == posted + 1 &&
+    deliveries.last[:chat_id] == valid.chat_id
   patch.call('remove_destination', destination_id: destination.id)
   raise 'Cross-company destination was removed' unless destination.reload.persisted?
   puts 'PASS token is write-only, independent destination verification and cross-company administration denial'
@@ -174,5 +192,22 @@ ActiveRecord::Base.transaction do
   end
   raise 'Fractional Telegram ID accepted' if telegram.matches_chat?({'id' => -1002002.0, 'type' => 'channel'}, -1002002, 'channel')
   puts 'PASS numeric IDs, group posting permissions and channel authorization'
-  raise ActiveRecord::Rollback
+ensure
+  stop.update!(stopped: was_stopped)
+  integrations = telegram::Integration.where(business_id: companies.map(&:id))
+  telegram::Audit.where(integration_id: integrations.select(:id)).delete_all
+  integrations.destroy_all
+  if user
+    fixture_leads = user.lead_intelligence_leads
+    fixture_leads.ids.each do |id|
+      telegram::DispatchClaim.where('delivery_key LIKE ?', "#{id}:%").delete_all
+    end
+    [LeadIntelligence::AlertDelivery, LeadIntelligence::Reminder, LeadIntelligence::ConversationEntry].each do |model|
+      model.where(lead_id: fixture_leads.select(:id)).delete_all
+    end
+    fixture_leads.delete_all
+    user.destroy!
+  end
+  companies.each(&:destroy!)
+  operator&.destroy!
 end
