@@ -1,5 +1,7 @@
 # DFS V2 frontend architecture
 
+The company Telegram form extends the Rails System Admin company route. Credential entry is write-only and provider state comes from Rails. Company workspace model probes target explicitly authorized model profiles. Subsequent geographic selection, onboarding and checkout surfaces retain responsive layouts, Rails authorization and accessible loading, permission, unavailable and recovery states. [Implementation sequence](DEVELOPMENT_ROADMAP.md)
+
 Legacy CRM navigation and forms use Rails authorization with `no-store` responses. The legacy pipeline's asynchronous stage change discards the protected document on access loss and invalidates pending work on page exit. Browser history restoration triggers a fresh Rails GET. Versioned conversation forms share the Rails CRM write lock order. Restrictive actions and provider events retain their own safety contracts. [Phase 4B.2.2 report](PHASE_4B22_LEGACY_SECURITY_REPORT.md)
 
 The owner-only Re-analyze form submits the current CRM version. Rails rechecks authorization and version before applying the result, and provider computation runs outside the write transaction. The real Chrome regression covers denial in both editors after database-backed membership revocation. The legacy test uses deterministic drag events, and the V2 pipeline also exercises pointer-drag automation.

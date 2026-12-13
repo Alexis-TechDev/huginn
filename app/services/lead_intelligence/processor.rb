@@ -9,7 +9,7 @@ module LeadIntelligence
       payload = {url: source_url, content: content, title: title, author: author, location: location, published_at: published_at}
       conversation = Conversation.new(payload)
       result = Discovery.ingest(user: user, business: business, source: source, payload: payload,
-                                filters: IntentFilters.new, providers: Agents::LeadDiscoveryAgent.providers_for(user,business))
+                                filters: IntentFilters.new)
       raise ArgumentError, 'No qualified request for this business' unless %i[created duplicate].include?(result)
       user.lead_intelligence_leads.where(business:business).find_by!(fingerprint: conversation.fingerprints_for(business))
     end
@@ -17,8 +17,8 @@ module LeadIntelligence
       conversation = Conversation.new(url: lead.source_url, title: lead.title, content: lead.content, location: lead.location)
       rules = Classifier.call(conversation, businesses: [lead.business]) ||
         { business: lead.business, score: 0, intent: 'unclear', ai_explanation: 'No current qualifying customer request.', response_draft: '' }
-      providers = Agents::LeadDiscoveryAgent.providers_for(lead.user, lead.business)
-      result = ProviderAnalysis.call(conversation, rules, ProviderAnalysis.local_providers(providers), fallback: false)
+      managed = AiManagement.new(actor: lead.user, business: lead.business)
+      result = managed.analyze!(conversation, rules) || ProviderAnalysis.call(conversation, rules, [])
       details = result.fetch(:analysis_details).merge(lead.analysis_details.slice('facebook'))
       result.slice(:score, :intent, :ai_explanation, :response_draft).merge(
         analysis_details: details, priority: priority_for(result.fetch(:score))

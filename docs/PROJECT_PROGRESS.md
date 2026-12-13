@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4B.2.4 · Security corrections and commercial architecture
+
+The checkpoint addresses the five independent Phase 4B findings. The [security report](PHASE_4B24_SECURITY_REPORT.md) records the migrations, compatibility effects, test evidence and independent review gate. The [roadmap](DEVELOPMENT_ROADMAP.md) sequences geographic, central AI, subscription, payment and later private company capabilities.
+
 ## Phase 3E · Communication and delivery controls
 
 2026-12-02: Implemented a mock-only prospect communication gateway, business policies, exact-envelope/revision approval, encrypted durable intents, transactional outbox, emergency stops, final authorization checks, cancellation, receipts and non-retrying uncertain-delivery reconciliation. Existing CRM approval/job paths now use or fail closed at the gateway. Generic email agents are restricted to owner notifications; internal CRM notifications remain intact. Final focused checks passed 30 groups plus 3 second-process recovery/cleanup groups. Relevant outreach, follow-up, read-only mailbox and AI management regressions passed using isolated fixtures and mocks. No operational migration, live sending, paid model, redesign, deployment or Phase 3F work occurred. [Report, file inventory and remaining gates](PHASE_3E_COMMUNICATION_CONTROLS_REPORT.md).

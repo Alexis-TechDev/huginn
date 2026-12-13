@@ -10,6 +10,15 @@
     <p id="term-help">Enter services, product features and search phrases, one per line or separated by commas. A buyer request in a source assigned to this company must match at least one term.</p>
     <div class="form-group"><%= f.label :services, 'Services or product features' %><%= f.text_area :services, maxlength: 2000, rows: 4, class: 'form-control', aria: { describedby: 'term-help' } %></div>
     <div class="form-group"><%= f.label :search_keywords, 'Lead-search keywords' %><%= f.text_area :search_keywords, maxlength: 2000, rows: 4, class: 'form-control', aria: { describedby: 'term-help' } %></div>
+    <div class="form-group">
+      <% if @company.persisted? %>
+        <%= link_to 'Telegram settings', edit_admin_company_telegram_path(@company) if @company.active? %>
+      <% else %>
+        <%= label_tag :configure_telegram do %>
+          <%= check_box_tag :configure_telegram, '1' %> Configure Telegram after saving
+        <% end %>
+      <% end %>
+    </div>
     <%= f.submit 'Save company', class: 'btn btn-primary' %>
     <%= link_to 'Cancel', admin_companies_path, class: 'btn btn-default' %>
   <% end %>

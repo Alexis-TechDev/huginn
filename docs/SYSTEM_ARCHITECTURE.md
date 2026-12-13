@@ -1,5 +1,9 @@
 # Architecture
 
+## Commercial multi-company programme
+
+Rails and PostgreSQL remain the system of record. Shared operator AI and geography services execute only with company authorization and usage accounting. Company Telegram, external accounts, geographic policies, private memory, Academy and Sellbird remain scoped. The subscription authority and verified-payment settlement are planned inside Rails. See the [blueprint](MASTER_BLUEPRINT.md) and [implementation sequence](DEVELOPMENT_ROADMAP.md).
+
 Phase 3D introduces a backend-only AI management service alongside existing lead analysis. Rails business-manager permissions control policies and ranked model profiles; PostgreSQL serializes request/budget reservations and stores encrypted advisory results. Ollama reuses the existing Huginn agent and inference lock. OpenAI and Anthropic contracts accept deterministic mock transports only; enabling a profile cannot enable paid HTTP. No generated output can mutate consent, approvals, ownership or sending state through this service. Cited knowledge is an untrusted context boundary for future authorized retrieval. Existing discovery callers remain unchanged. [Phase 3D report](PHASE_3D_AI_PROVIDER_REPORT.md).
 Rails, Huginn and the existing PostgreSQL database are the approved foundation. Rails owns authentication, business authorization, CRM records, consent, drafts and approval. Huginn owns scheduled discovery and its delayed-job worker. Ollama remains the local provider with deterministic fallback. The recovery rehearsal and its evidence are recorded in [Phase 1B](PHASE_1B_RECOVERY_REPORT.md).
 

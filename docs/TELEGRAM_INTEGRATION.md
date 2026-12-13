@@ -1,0 +1,9 @@
+# Company Telegram integration
+
+System administrators manage optional Telegram settings from the Companies page. The bot token is write-only and encrypted with Rails authenticated encryption scoped to the company. A verified bot identity and a destination are each reserved uniquely across configured companies. The bot identity and selected chat are verified separately. Enabling requires explicit operator approval. Verification and configuration test requests are throttled and audited.
+
+Alerts, follow-up reminders and handoffs use a common resolver. Each notification binds the integration, configuration revision, reviewer and verified destination IDs. Dispatch rechecks company activity, membership, reviewer eligibility, stops, notification preference, revision and each destination. Older jobs without configuration identity expire. Messages carry a lead reference and authenticated CRM link. Database locks are released before HTTP starts. An in-flight request cannot be recalled. An ambiguous result is never retried automatically.
+
+Live verification and sending require separate authorization and the DFS_COMPANY_TELEGRAM_LIVE setting. When authorized, identify the tenant's dedicated bot and approved chat, enter the token, verify both, choose preferences and enable. Use the harmless configuration test after applicable communication stops are intentionally released. Rotate by entering a replacement token and repeating verification. Existing legacy credentials stay available for manual reconciliation. They grant no company notification authority.
+
+Available producers are lead alerts, follow-up reminders and handoffs. Geographic matches, pending approvals, summaries, operational alerts, subscription and payment notices, and AI resource warnings are planned. They must use the same company and destination boundary. [Telegram Bot API](https://core.telegram.org/bots/api)

@@ -104,7 +104,11 @@ module LeadIntelligence
         entry = lead.conversation_entries.create!(kind: operation, channel: channel, body: body,
           reference: operation == 'inbound' ? reference : SecureRandom.uuid)
         lead.update!(attrs.merge(outreach_state: state, updated_at: lead.next_crm_timestamp))
-        HandoffNotificationJob.perform_later(entry.id) if operation == 'handoff'
+        if operation == 'handoff'
+          reviewer_id = state['reviewer_id'] || lead.user_id
+          snapshot = CompanyTelegram.snapshot(lead.business_record, 'handoff', reviewer_id: reviewer_id)
+          HandoffNotificationJob.perform_later(entry.id, snapshot) if snapshot
+        end
         entry
       end
     end

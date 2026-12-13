@@ -30,8 +30,8 @@ class SyntheticReanalysisProvider
   end
 end
 
-Agents::LeadDiscoveryAgent.define_singleton_method(:providers_for) do |*_arguments|
-  [SyntheticReanalysisProvider.new]
+LeadIntelligence::AiManagement.define_method(:analyze!) do |conversation, classification|
+  LeadIntelligence::ProviderAnalysis.call(conversation, classification, [SyntheticReanalysisProvider.new], fallback: false)
 end
 LeadIntelligence::Processor.define_singleton_method(:notify!) do |lead|
   lead.update!(alert_status: { 'email' => 'sent' }, notified_at: Time.current)
@@ -86,6 +86,8 @@ users = []
 lead = nil
 discovered_source = "https://example.test/discovery-#{SecureRandom.hex(8)}"
 enriched_source = "https://example.test/discovery-#{SecureRandom.hex(8)}"
+revoked_source = "https://example.test/discovery-#{SecureRandom.hex(8)}"
+uncommitted_source = "https://example.test/discovery-#{SecureRandom.hex(8)}"
 
 begin
   %w[owner reviewer].each do |role|
@@ -227,8 +229,7 @@ begin
       Thread.current[:reanalysis_barrier] = [ready, resume]
       LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic', business: business.key,
         payload: { url: discovered_source, title: 'Looking for a web developer',
-          content: 'I need a web developer to build an ecommerce website for my business.' },
-        providers: [SyntheticReanalysisProvider.new])
+          content: 'I need a web developer to build an ecommerce website for my business.' })
     end
   end
   begin
@@ -251,11 +252,65 @@ begin
   check('internal notification bookkeeping permits otherwise current enrichment') do
     status = LeadIntelligence::Discovery.ingest(user: owner, source: 'Synthetic', business: business.key,
       payload: { url: enriched_source, title: 'Need a website',
-        content: 'We need to build a website for our new business this week.' },
-      providers: [SyntheticReanalysisProvider.new])
+        content: 'We need to build a website for our new business this week.' })
     enriched = LeadIntelligence::Lead.find_by(source_url: enriched_source)
     status == :created && enriched&.response_draft == 'Synthetic replacement draft' &&
       enriched.alert_status == { 'email' => 'sent' } && ActiveJob::Base.queue_adapter.enqueued_jobs.empty?
+  end
+
+  ready = Queue.new
+  resume = Queue.new
+  revoked = Thread.new do
+    Rails.application.executor.wrap do
+      Thread.current[:reanalysis_barrier] = [ready, resume]
+      LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic', business: business.key,
+        payload: {url: revoked_source, title: 'Need a website', content: 'I need a web developer for an ecommerce website.'})
+    end
+  end
+  begin
+    raise 'Discovery did not reach mock provider' unless ready.pop(timeout: 20)
+
+    discovered = LeadIntelligence::Lead.find_by!(source_url: revoked_source)
+    before_revocation = discovered.attributes
+    business.memberships.find_by!(user_id: owner.id).destroy!
+  ensure
+    resume << true
+    revoked.join
+  end
+  check('membership revocation during discovery discards all pending enrichment') do
+    revoked.value == :created && discovered.reload.attributes == before_revocation
+  end
+
+  business.memberships.create!(user: owner, role: 'owner')
+  LeadIntelligence::ProviderAnalysis.singleton_class.prepend(Module.new do
+    def call(*arguments, **options)
+      if (barrier = Thread.current[:discovery_creation_barrier])
+        ready, resume = barrier
+        ready << true
+        raise 'Discovery creation fixture timed out' unless resume.pop(timeout: 20)
+      end
+      super
+    end
+  end)
+  ready = Queue.new
+  resume = Queue.new
+  creating = Thread.new do
+    Rails.application.executor.wrap do
+      Thread.current[:discovery_creation_barrier] = [ready, resume]
+      LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic',
+        payload: {url: uncommitted_source, title: 'Need a website', content: 'I need an ecommerce website this week.'})
+    end
+  end
+  begin
+    raise 'Discovery preparation did not reach the barrier' unless ready.pop(timeout: 20)
+
+    business.memberships.find_by!(user_id: owner.id).destroy!
+  ensure
+    resume << true
+    creating.join
+  end
+  check('internal default discovery rechecks built-in company membership before initial persistence') do
+    creating.value == :irrelevant && !LeadIntelligence::Lead.exists?(source_url: uncommitted_source)
   end
 ensure
   if lead
@@ -266,6 +321,6 @@ ensure
     LeadIntelligence::ConversationEntry.where(lead_id: lead.id).delete_all
     lead.destroy!
   end
-  LeadIntelligence::Lead.where(source_url: [discovered_source, enriched_source], user_id: users.map(&:id)).delete_all
+  LeadIntelligence::Lead.where(source_url: [discovered_source, enriched_source, revoked_source, uncommitted_source], user_id: users.map(&:id)).delete_all
   users.each(&:destroy!)
 end

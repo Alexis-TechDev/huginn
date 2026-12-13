@@ -17,6 +17,9 @@ module LeadIntelligence
         persisted?
       end
     end
+    class ProviderGrant < ActiveRecord::Base
+      self.table_name = 'ai_provider_grants'
+    end
     TASKS = %w[summarize classify draft_review].freeze
     PROVIDERS = %w[ollama openai anthropic].freeze
 
@@ -24,45 +27,72 @@ module LeadIntelligence
       @actor, @business = actor, business
     end
 
+    def self.grant_provider!(actor:, business:, provider:, model:, agent_id: nil, credential_id: nil, revoke: false)
+      Policy.transaction do
+        raise Denied unless Business.lock.find_by(key: business, active: true)
+
+        account = User.lock.find(actor.id)
+        raise Denied unless account.admin? && account.active_for_authentication?
+
+        policy = Policy.lock.find_by!(business: business)
+        raise Denied unless revoke || (policy.providers.include?(provider) && Array(policy.models[provider]).include?(model))
+
+        grant = ProviderGrant.find_or_initialize_by(policy_id: policy.id, provider: provider, model: model,
+          agent_id: agent_id, user_credential_id: credential_id)
+        if revoke
+          grant.destroy! if grant.persisted?
+        elsif provider == 'ollama' && !credential_id
+          agent = account.agents.find(agent_id)
+          raise Denied unless agent.is_a?(Agents::OpenaiLlmAgent) && agent.options['model'] == model &&
+            agent.options['lead_structured_ollama'].to_s == 'true' && ProviderAnalysis.local_providers([agent]).one?
+
+          grant.update!(granted_by_id: account.id, configuration_digest: agent_digest(agent))
+        elsif %w[openai anthropic].include?(provider) && !agent_id
+          account.user_credentials.where(mode: 'text').select(:id).find(credential_id)
+          grant.update!(granted_by_id: account.id)
+        else
+          raise Denied
+        end
+        Audit.create!(policy_id: policy.id, actor_id: account.id, provider: provider, model: model,
+          action: revoke ? 'provider_revoked' : 'provider_granted')
+        grant.id
+      end
+    end
+
+    def self.agent_digest(agent)
+      Digest::SHA256.hexdigest(agent.options.to_json)
+    end
+
     def configure!(providers: ['ollama'], models: {'ollama'=>['qwen2.5:1.5b']}, monthly_requests: 100, monthly_budget_microusd: 0)
-      authorize!
       raise Denied unless providers.is_a?(Array) && (providers - PROVIDERS).empty? &&
         models.is_a?(Hash) && (models.keys - PROVIDERS).empty? && models.values.all? { |list| list.is_a?(Array) && list.all? { |m| model_name?(m) } } &&
         monthly_requests.is_a?(Integer) && monthly_requests >= 0 && monthly_budget_microusd.is_a?(Integer) && monthly_budget_microusd >= 0
-      policy = Policy.create_or_find_by!(business:@business)
-      policy.with_lock do
-        authorize!
+      Policy.transaction do
+        raise Denied unless Business.lock.find_by(key: @business, active: true)
+        actor = User.lock.find(@actor.id)
+        raise Denied unless actor.admin? && actor.active_for_authentication?
+
+        policy = Policy.lock.find_or_create_by!(business: @business)
         policy.update!(providers:providers, models:models, monthly_requests:monthly_requests, monthly_budget_microusd:monthly_budget_microusd)
         audit(policy, 'policy_updated')
+        policy.id
       end
-      policy.id
     end
 
     def profile!(name:, provider: 'ollama', model: 'qwen2.5:1.5b', tasks: ['summarize'], enabled: false,
                  rank: 0, max_output_tokens: 256, estimated_microusd: 0, credential_id: nil, agent_id: nil)
-      policy = authorized_policy
-      policy.with_lock do
-        authorize!
+      Policy.transaction do
+        lock_manager!
+        policy = Policy.lock.find_by!(business: @business)
         raise Denied unless model_name?(name) && policy.providers.include?(provider) && Array(policy.models[provider]).include?(model) &&
           tasks.is_a?(Array) && tasks.present? && (tasks - TASKS).empty? && [true,false].include?(enabled) &&
           rank.is_a?(Integer) && rank >= 0 && max_output_tokens.is_a?(Integer) && (1..2048).cover?(max_output_tokens) &&
           estimated_microusd.is_a?(Integer) && estimated_microusd >= 0
-        @actor.user_credentials.select(:id).find(credential_id) if credential_id
-        if provider == 'ollama' && agent_id.nil?
-          agent_id = @actor.agents.where(type:'Agents::OpenaiLlmAgent').detect do |candidate|
-            candidate.options['model'] == model && candidate.options['lead_structured_ollama'].to_s == 'true' &&
-              ProviderAnalysis.local_providers([candidate]).one?
-          end&.id
-        end
-        if agent_id
-          agent = @actor.agents.find(agent_id)
-          raise Denied unless provider == 'ollama' && agent.is_a?(Agents::OpenaiLlmAgent) &&
-            agent.options['model'] == model && ProviderAnalysis.local_providers([agent]).one? &&
-            agent.options['lead_structured_ollama'].to_s == 'true'
-        end
         profile = Profile.find_or_initialize_by(policy_id:policy.id,name:name)
-        profile.update!(provider:provider,model:model,tasks:tasks,enabled:enabled,rank:rank,
+        profile.assign_attributes(provider:provider,model:model,tasks:tasks,enabled:enabled,rank:rank,
           max_output_tokens:max_output_tokens,estimated_microusd:estimated_microusd,user_credential_id:credential_id,agent_id:agent_id)
+        provider_binding!(profile) if enabled || credential_id || agent_id
+        profile.save!
         audit(policy,'profile_updated',profile)
         profile.id
       end
@@ -74,11 +104,47 @@ module LeadIntelligence
         [true,false].include?(structured) && knowledge.is_a?(Array) && knowledge.size <= 20 &&
         knowledge.all? { |item| item.is_a?(Hash) && item.keys.sort == %w[citation text] && item.values.all? { |v| v.is_a?(String) && v.bytesize <= 4000 } }
       raise Denied unless transport.nil? || transport.instance_of?(AiProviders::MockTransport)
-      policy = authorized_policy
       digest = Digest::SHA256.hexdigest(JSON.generate([task,text,structured,knowledge]))
-      request, profiles = nil, nil
-      replay = policy.with_lock do
-        authorize!
+      execute!(key: key, task: task, digest: digest) do |profile, agent|
+        selected = transport || (AiProviders::OllamaTransport.new(agent) if profile.provider == 'ollama')
+        raise Denied unless selected
+
+        AiProviders.generate(profile, task, {text: text, knowledge: knowledge}, structured, selected)
+      end
+    end
+
+    def probe!(profile_id:)
+      execute!(key: "probe-#{SecureRandom.uuid}", task: 'summarize', digest: 'connection_probe',
+        profile_id: profile_id, local_only: true) do |profile, agent|
+        AiProviders.generate(profile, 'summarize', {text: 'Connection verification'}, true, AiProviders::OllamaTransport.new(agent))
+      end
+    end
+
+    def analyze!(conversation, classification)
+      authorize!
+      policy = Policy.find_by(business: @business)
+      return unless policy && Profile.exists?(policy_id: policy.id, provider: 'ollama', enabled: true)
+
+      result = execute!(key: "qualification-#{SecureRandom.uuid}", task: 'classify', digest: 'lead_qualification',
+        local_only: true, retain_result: false) do |profile, agent|
+        analysis = ProviderAnalysis.call(conversation, classification, [agent], fallback: false,
+          max_output_tokens: profile.max_output_tokens)
+        [analysis, {}]
+      end
+      raise ProviderAnalysis::Unavailable if result[:status] == 'failed'
+
+      result[:output]&.symbolize_keys
+    rescue IntegrationHub::Denied, ActiveRecord::RecordNotFound
+      nil
+    end
+
+    private
+
+    def execute!(key:, task:, digest:, profile_id: nil, local_only: false, retain_result: true)
+      policy, request, profiles = nil, nil, nil
+      replay = Policy.transaction do
+        lock_manager!
+        policy = Policy.lock.find_by!(business: @business)
         request = Request.find_by(policy_id:policy.id,key:key)
         if request
           audit(policy,'replay_conflict') if request.digest != digest
@@ -86,7 +152,8 @@ module LeadIntelligence
           next :replay
         end
         profiles = Profile.where(policy_id:policy.id,enabled:true).order(:rank,:id).select do |profile|
-          profile.tasks.include?(task) && policy.providers.include?(profile.provider) && Array(policy.models[profile.provider]).include?(profile.model)
+          (!profile_id || profile.id.to_s == profile_id.to_s) && (!local_only || profile.provider == 'ollama') &&
+            profile.tasks.include?(task) && policy.providers.include?(profile.provider) && Array(policy.models[profile.provider]).include?(profile.model)
         end
         # Profiles are bounded and reserved before any transport can execute.
         profiles = profiles.first(3)
@@ -104,33 +171,22 @@ module LeadIntelligence
       profiles.each_with_index do |profile, index|
         begin
           # Recheck current membership and policy after reservation.
-          authorize!
-          policy.reload
-          current = Profile.find(profile.id)
-          raise Denied unless current.attributes == profile.attributes && profile.enabled? && policy.providers.include?(profile.provider) &&
-            Array(policy.models[profile.provider]).include?(profile.model) && profile.tasks.include?(task)
-          if profile.provider != 'ollama'
-            raise Denied unless transport.instance_of?(AiProviders::MockTransport)
-            raise Denied unless profile.user_credential_id &&
-              @actor.user_credentials.where(id:profile.user_credential_id,mode:'text').exists?
-          end
-          selected = transport
-          unless selected
-            agent = @actor.agents.find(profile.agent_id)
-            raise Denied unless profile.provider == 'ollama'
-            selected = AiProviders::OllamaTransport.new(agent)
-          end
+          agent = Profile.uncached { current_binding!(policy, profile, task) }
           audit(policy,index.zero? ? 'selected' : 'fallback',profile)
-          output, usage = AiProviders.generate(profile,task,{text:text,knowledge:knowledge},structured,selected)
-          request.with_lock do
+          output, usage = yield profile, agent
+          Request.transaction do
+            lock_manager!
+            policy.lock!
+            current_binding!(policy, profile, task)
+            request.lock!
             request.update!(status:'succeeded',usage:usage.merge('provider'=>profile.provider,'model'=>profile.model),
-              sealed_result:IntegrationHub.payload_cipher.encrypt_and_sign(output,purpose:"ai:#{policy.id}:#{key}"))
+              sealed_result: retain_result ? IntegrationHub.payload_cipher.encrypt_and_sign(output,purpose:"ai:#{policy.id}:#{key}") : nil)
             audit(policy,'succeeded',profile)
           end
-          return result_for(request)
-        rescue Denied, ActiveRecord::RecordNotFound
+          return retain_result ? result_for(request) : {status: request.status, request_id: request.id, output: output}
+        rescue Denied, IntegrationHub::Denied, ActiveRecord::RecordNotFound
           audit(policy,'provider_denied',profile)
-        rescue AiProviders::Unavailable, AiProviders::InvalidOutput, Faraday::Error
+        rescue AiProviders::Unavailable, AiProviders::InvalidOutput, ProviderAnalysis::Unavailable, Faraday::Error
           audit(policy,'provider_failed',profile)
         end
       end
@@ -138,11 +194,37 @@ module LeadIntelligence
       result_for(request)
     end
 
-    private
+    def current_binding!(policy, profile, task)
+      authorize!
+      policy.reload
+      current = Profile.find(profile.id)
+      raise Denied unless current.attributes == profile.attributes && profile.enabled? && policy.providers.include?(profile.provider) &&
+        Array(policy.models[profile.provider]).include?(profile.model) && profile.tasks.include?(task)
+
+      provider_binding!(profile)
+    end
+
+    def provider_binding!(profile)
+      grant = ProviderGrant.find_by(policy_id: profile.policy_id, provider: profile.provider, model: profile.model,
+        agent_id: profile.agent_id, user_credential_id: profile.user_credential_id)
+      account = User.find_by(id: grant.granted_by_id) if grant
+      raise Denied unless account&.admin? && account.active_for_authentication?
+
+      if profile.agent_id
+        agent = account.agents.find(profile.agent_id)
+        raise Denied unless self.class.agent_digest(agent) == grant.configuration_digest
+
+        agent
+      else
+        raise Denied unless account.user_credentials.where(id: profile.user_credential_id, mode: 'text').exists?
+
+        nil
+      end
+    end
 
     def result_for(request)
       result = {status:request.status,request_id:request.id}
-      if request.status == 'succeeded'
+      if request.status == 'succeeded' && request.sealed_result
         result[:output] = IntegrationHub.payload_cipher.decrypt_and_verify(request.sealed_result,purpose:"ai:#{request.policy_id}:#{request.key}")
       end
       result
@@ -153,12 +235,13 @@ module LeadIntelligence
     end
 
     def authorize!
-      IntegrationHub.manage!(@actor,@business)
+      IntegrationHub.manage!(User.find(@actor.id),@business)
     end
 
-    def authorized_policy
-      authorize!
-      Policy.find_by!(business:@business)
+    def lock_manager!
+      membership = WorkspaceLeads.membership(@actor, @business, lock: true)
+      account = User.lock.find(@actor.id)
+      raise IntegrationHub::Denied unless membership&.can_manage_sources? && account.active_for_authentication?
     end
 
     def audit(policy, action, profile = nil)

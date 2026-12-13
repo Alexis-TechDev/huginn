@@ -12,4 +12,23 @@
 
 ## Multi-company administration
 
-Phase 4B.2.3 consolidates multi-company administration and the persistent local workspace. Independent review of Phases 4B.2.2 and 4B.2.3 precedes Phase 4B.3. Existing production release gates remain in effect.
+Phase 4B.2.3 consolidated multi-company administration and the persistent local workspace. Its independent review required five corrections. Phase 4B.2.4 addresses those findings and requires independent approval before Phase 4B.3A. Existing production release gates remain in effect.
+
+| Phase | Verification checkpoint |
+| --- | --- |
+| 4B.2.4 | Notification and Telegram isolation, discovery write authorization, admin races, central AI grants and feed egress. Preserve Gates A and B. |
+| 4B.3A | Company geographic profiles, onboarding, autocomplete, suggestions, geographic rules and location permission. |
+| 4B.3B | Location evidence, validation and qualification with policy revision checks. |
+| 4B.3C | Discovery, geography and approval command centre. |
+| 4C | Operator AI and geographic provider management, usage, budgets and renewals. |
+| 4C.1 | Versioned packages, company subscriptions, entitlements, quotas and expiry. |
+| 4C.2A | Invoices, adapter contract, webhook inbox, payment verification and settlement. |
+| 4C.2B | Paystack and Flutterwave sandbox settlement. |
+| 4C.2C | PayPal and Stripe sandbox settlement. |
+| 4C.2D | Unified checkout, renewals, recurring billing, refunds, disputes, reconciliation and independent financial review. |
+| 4D | Responsive operator and company UX, accessible onboarding, maps, analytics and commercial screens. |
+| 5 | Private client integrations and company Sellbird. |
+| 6 | Private AI Training Academy and scoped shared knowledge. |
+| 7 | Company AI workforce and human-controlled tool access. |
+| 8 | Comprehensive security, privacy, financial, load and recovery verification. |
+| 9 | Explicitly authorized production release and separately approved live provider activation. |

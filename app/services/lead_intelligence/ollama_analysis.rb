@@ -3,7 +3,7 @@ module LeadIntelligence
     BUSINESSES = { 'devforge' => 'DFS DevForge', 'properties' => 'Alexis Prime Properties' }.freeze
     CONFIDENCE = %w[low medium high].freeze
 
-    def self.call(provider, conversation, classification, details)
+    def self.call(provider, conversation, classification, details, max_output_tokens: nil)
       service = classification.fetch(:intent)
       business = BUSINESSES.fetch(classification.fetch(:business)) { |key| Business.for_key(key).name }
       score = classification.fetch(:score)
@@ -21,7 +21,8 @@ module LeadIntelligence
         {role: 'user', content: {verified: fixed, post: [conversation.title, conversation.content].uniq.join(' ').first(2500),
                                  confidence: CONFIDENCE, drafts: drafts}.to_json}
       ]
-      response = provider.chat_completion(messages: messages, response_schema: schema)
+      bounds = max_output_tokens ? {max_output_tokens: max_output_tokens} : {}
+      response = provider.chat_completion(messages: messages, response_schema: schema, **bounds)
       return unless response
 
       result = JSON.parse(response.dig('choices', 0, 'message', 'content').to_s)

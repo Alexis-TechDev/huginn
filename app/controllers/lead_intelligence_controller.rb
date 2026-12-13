@@ -60,9 +60,9 @@ class LeadIntelligenceController < ApplicationController
     @customer_sources = current_user.agents.where(type:'Agents::CustomerSourceAgent').select { |agent| @keys.include?(agent.options['business']) }
     collector_ids = @customer_sources.map(&:id) + @receivers.flat_map { |receiver| receiver.sources.pluck(:id) }
     @workflows = current_user.agents.where(id: collector_ids | @receivers.map(&:id))
-    @providers = current_user.agents.where(type: 'Agents::OpenaiLlmAgent').order(:name)
+    policy = LeadIntelligence::AiManagement::Policy.find_by(business: @business) if @manageable.include?(@business)
+    @managed_ai_profiles = LeadIntelligence::AiManagement::Profile.where(policy_id: policy.id, enabled: true).order(:rank, :id) if policy
     @collector_count = current_user.agents.where(id: collector_ids, disabled: false).count
-    @selected_providers = @receivers.flat_map(&:providers).uniq
     @workflow_logs = AgentLog.where(agent_id: @workflows.select(:id)).includes(:agent).order(created_at: :desc).limit(15) if @section == 'Workflows'
     if @section == 'Intelligence'
       @analysis_history = @scope.where("analysis_details::jsonb ? 'method'").order(updated_at: :desc).limit(15)
@@ -286,21 +286,14 @@ class LeadIntelligenceController < ApplicationController
   def integration
     authorize_business!(@business, manage: true)
     case params.fetch(:operation)
-    when 'providers'
-      ids = [params[:primary], params[:fallback]].reject(&:blank?)
-      receiver = current_user.agents.where(type: 'Agents::LeadDiscoveryAgent').find(params[:receiver])
-      authorize_business!(receiver.options['business'], manage: true)
-      receiver.update!(options: receiver.options.merge('provider_agent_ids' => ids))
     when 'probe'
-      agent = current_user.agents.where(type: 'Agents::OpenaiLlmAgent').find(params[:provider])
-      result = agent.chat_completion(messages: [{role: 'user', content: 'Return a JSON object with key ok and boolean value true.'}])
-      raise 'Probe failed' unless JSON.parse(result.dig('choices', 0, 'message', 'content'))['ok'] == true
+      result = LeadIntelligence::AiManagement.new(actor: current_user, business: @business).probe!(profile_id: params.require(:profile_id))
+      raise 'Probe failed' unless result[:status] == 'succeeded'
     when 'channels'
       membership = current_user.lead_intelligence_memberships.find_by!(business: @businesses.find_by!(key: @business))
       membership.update!(muted_channels: %w[email telegram] - Array(params[:enabled]))
     when 'telegram'
-      raise 'Missing configuration' unless LeadIntelligence::Alerts.configured?(@business, 'telegram')
-      LeadIntelligence::Alerts.telegram('DFS Lead Intelligence System internal notification test.', chat_id: LeadIntelligence::Alerts.destination(@business, 'telegram'))
+      raise 'Telegram tests require company administration'
     when 'email'
       raise 'Missing configuration' unless LeadIntelligence::Alerts.configured?(@business, 'email')
       LeadIntelligenceMailer.connection_test(@business).deliver_now

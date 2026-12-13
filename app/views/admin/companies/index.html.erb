@@ -7,6 +7,7 @@
     <% @companies.each do |company| %>
       <li class="list-group-item">
         <strong><%= company.name %></strong> · <%= company.category %>
+        <%= link_to 'Telegram settings', edit_admin_company_telegram_path(company) if company.active? %>
         <% if company.active? && @manageable_ids.include?(company.id) %>
           <%= link_to 'Discovery sources', lead_intelligence_index_path(business: company.key, section: 'Discovery') %>
         <% end %>

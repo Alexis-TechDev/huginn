@@ -4,18 +4,20 @@ module LeadIntelligence
   class Alerts
     class Rejected < StandardError; end
 
-    CHANNEL_SETTINGS = {'telegram' => 'LEAD_TELEGRAM_CHAT_ID', 'email' => 'LEAD_ALERT_EMAIL'}.freeze
     REJECTIONS = [Rejected, Net::SMTPFatalError, Net::SMTPAuthenticationError].freeze
 
     def self.destination(business, channel)
-      key = CHANNEL_SETTINGS.fetch(channel)
+      return unless channel == 'email'
+
+      key = 'LEAD_ALERT_EMAIL'
       return ENV["#{key}_#{business.upcase}"].presence unless Lead::BUSINESSES.include?(business)
       ENV["#{key}_#{business.upcase}"].presence || ENV[key].presence
     end
 
     def self.configured?(business, channel)
-      required = channel == 'telegram' ? 'LEAD_TELEGRAM_BOT_TOKEN' : 'EMAIL_FROM_ADDRESS'
-      ENV[required].present? && destination(business, channel).present?
+      return CompanyTelegram.snapshot(Business.find_by(key: business), 'test').present? if channel == 'telegram'
+
+      ENV['EMAIL_FROM_ADDRESS'].present? && destination(business, channel).present?
     end
 
     def self.message(lead)
@@ -35,7 +37,12 @@ module LeadIntelligence
         .find_by(lead_intelligence_businesses: {key: lead.business, active: true})
       return unless membership && lead.user.active_for_authentication?
 
-      channels = CHANNEL_SETTINGS.keys.select { |channel| configured?(lead.business, channel) } - membership.muted_channels
+      reviewer_id = lead.outreach_state['reviewer_id'] || lead.user_id
+      telegram_snapshot = CompanyTelegram.snapshot(membership.business, 'lead_alert', reviewer_id: reviewer_id)
+      channels = []
+      channels << 'email' if configured?(lead.business, 'email')
+      channels << 'telegram' if telegram_snapshot
+      channels -= membership.muted_channels
       channels.each do |channel|
         attempt = lead.with_lock do
           next unless %w[hot warm].include?(lead.priority)
@@ -49,7 +56,11 @@ module LeadIntelligence
 
         begin
           if channel == 'telegram'
-            telegram(message(lead), chat_id: destination(lead.business, 'telegram'))
+            delivered = CompanyTelegram.deliver(lead: lead, event: 'lead_alert', snapshot: telegram_snapshot)
+            unless delivered
+              finish(lead, attempt, 'denied')
+              next
+            end
           else
             LeadIntelligenceMailer.alert(lead.id, lead.user_id).deliver_now
           end
@@ -73,22 +84,5 @@ module LeadIntelligence
     end
     private_class_method :finish
 
-    def self.telegram(message, chat_id: ENV.fetch('LEAD_TELEGRAM_CHAT_ID'))
-      uri = URI("https://api.telegram.org/bot#{ENV.fetch('LEAD_TELEGRAM_BOT_TOKEN')}/sendMessage")
-      request = Net::HTTP::Post.new(uri)
-      links = message.scan(/^(?:Source|Review): (https?:\/\/[^\s]+)$/).flatten.map do |url|
-        offset = message.rindex(url)
-        {type: 'text_link', offset: message[0...offset].encode('UTF-16LE').bytesize / 2,
-         length: url.encode('UTF-16LE').bytesize / 2, url: url}
-      end
-      request.set_form_data(chat_id: chat_id, text: message, entities: links.to_json, disable_web_page_preview: 'true')
-      client = OutboundProxy.configure_net_http(Net::HTTP.new(uri.host, uri.port))
-      client.use_ssl = true
-      client.open_timeout = 5
-      client.read_timeout = 10
-      response = client.start { |http| http.request(request) }
-      raise IOError, 'Telegram returned a server error' if response.is_a?(Net::HTTPServerError)
-      raise Rejected unless response.is_a?(Net::HTTPSuccess) && JSON.parse(response.body)['ok'] == true
-    end
   end
 end

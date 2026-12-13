@@ -1,5 +1,7 @@
 # Unified communications
 
+Company Telegram notifications have a dedicated [configuration, authorization and dispatch contract](TELEGRAM_INTEGRATION.md). They carry an internal reference and workspace link. Prospect messaging remains governed by the existing human-approval gateway.
+
 ## Phase 3E implemented controls
 
 DFS prospect email now enters CommunicationGateway through an exact-envelope, human-approved intent and transactional outbox. Recipient, channel, subject, content, attachment descriptors and revision are bound to approval. Changes invalidate pending authorization. Dispatch rechecks active business permissions, consent evidence, suppression, owner identity, takeover and global/business stops. Only explicit MockDelivery is supported; the default job cannot send externally. Manual is the only mode that can be enabled. Global stop defaults on, and business policies default disabled/stopped.

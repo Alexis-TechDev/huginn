@@ -94,7 +94,46 @@ begin
   raise 'Unexpected concurrent grant outcome' unless membership.user == recipient &&
     replies.count { |reply| reply.include?("the #{membership.role} role") } == 2 &&
     replies.count { |reply| reply.include?('already has') } == 1
+
+  pending_company = LeadIntelligence::Business.create!(key: "client_#{SecureRandom.hex(8)}", name: 'Pending grant fixture',
+    category: 'Synthetic', search_keywords: 'fixture')
+  Admin::CompanyMembershipsController.prepend(Module.new do
+    def create
+      if (barrier = Thread.current[:grant_barrier])
+        ready, resume = barrier
+        ready << true
+        raise 'Pending grant fixture timed out' unless resume.pop(timeout: 10)
+      end
+      super
+    end
+  end)
+  [operator, recipient].each do |account|
+    browser = page_for(operator, password)
+    browser.get(path)
+    token = csrf_token(browser)
+    ready, resume = Queue.new, Queue.new
+    request = Thread.new do
+      Rails.application.executor.wrap do
+        Thread.current[:grant_barrier] = [ready, resume]
+        browser.post(path, params: {authenticity_token: token, membership: {
+          business: pending_company.key, user_id: recipient.id, role: 'admin'
+        }})
+      end
+    end
+    begin
+      raise 'The grant did not reach the authorized controller action' unless ready.pop(timeout: 10)
+
+      account == operator ? account.update!(admin: false) : account.deactivate!
+    ensure
+      resume << true
+      request.value
+    end
+    raise 'Stale grant committed' if pending_company.memberships.exists?
+    account == operator ? account.update!(admin: true) : account.activate!
+  end
+  puts 'PASS pending grants revalidate administrator demotion and recipient deactivation'
 ensure
+  pending_company&.destroy!
   company.destroy!
   recipient.destroy!
   operator.destroy!

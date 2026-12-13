@@ -15,26 +15,43 @@ class Admin::CompaniesController < ApplicationController
     @company = LeadIntelligence::Business.new(profile_params)
     @company.key = "client_#{SecureRandom.hex(8)}"
     LeadIntelligence::Business.transaction do
+      actor = locked_admin!
       @company.save!
-      @company.memberships.create!(user: current_user, role: 'owner')
+      @company.memberships.create!(user: actor, role: 'owner')
     end
-    redirect_to admin_companies_path, notice: "Created #{@company.name}."
+    destination = params[:configure_telegram] == '1' ? edit_admin_company_telegram_path(@company) : admin_companies_path
+    redirect_to destination, notice: "Created #{@company.name}."
   rescue ActiveRecord::RecordInvalid
     render :new, status: :unprocessable_entity
+  rescue ActiveRecord::RecordNotFound
+    head :forbidden
   end
 
   def edit
   end
 
   def update
-    if @company.update(profile_params)
+    saved = @company.with_lock do
+      locked_admin!
+      @company.update(profile_params)
+    end
+    if saved
       redirect_to admin_companies_path, notice: "Updated #{@company.name}."
     else
       render :edit, status: :unprocessable_entity
     end
+  rescue ActiveRecord::RecordNotFound
+    head :forbidden
   end
 
   private
+
+  def locked_admin!
+    actor = User.lock.find(current_user.id)
+    raise ActiveRecord::RecordNotFound unless actor.admin? && actor.active_for_authentication?
+
+    actor
+  end
 
   def load_client
     @company = LeadIntelligence::Business.find(params[:id])

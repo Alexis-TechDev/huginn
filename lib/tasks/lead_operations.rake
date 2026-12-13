@@ -126,7 +126,10 @@ namespace :lead_intelligence do
       puts "AI ##{agent.id} model=#{agent.options['model']} timeout=#{agent.options['request_timeout']}s retries=#{agent.options['lead_retry_limit']}"
     end
     puts "OpenAI deployment or named owner key present=#{ENV['OPENAI_API_KEY'].present? || user.user_credentials.exists?(credential_name:'openai_api_key')}"
-    puts "Telegram bot=#{ENV['LEAD_TELEGRAM_BOT_TOKEN'].present?} alert_chat=#{ENV['LEAD_TELEGRAM_CHAT_ID'].present?} reviewer_chat=#{user.user_credentials.exists?(credential_name:'reviewer_telegram_chat_id')}"
+    user.lead_intelligence_businesses.where(active: true).each do |business|
+      configured = LeadIntelligence::CompanyTelegram.snapshot(business, 'test').present?
+      puts "Company Telegram #{business.key} verified destination configured=#{configured}"
+    end
     puts "SMTP reviewer destination=#{ENV['LEAD_ALERT_EMAIL'].present?} login=#{ENV['SMTP_USER_NAME'].present?} password=#{ENV['SMTP_PASSWORD'].present?} TLS=#{ENV['SMTP_SSL']=='true' || ENV['SMTP_ENABLE_STARTTLS_AUTO']=='true'}"
     puts "Queue failed=#{Delayed::Job.where.not(failed_at:nil).count} oldest_ready=#{Delayed::Job.where(failed_at:nil,locked_at:nil).where(run_at: ..Time.current).minimum(:run_at)&.iso8601 || 'none'}"
     user.agents.where(type:[Agents::LeadFollowUpAgent.sti_name, Agents::WorldBankPropertyAgent.sti_name]).each do |a|

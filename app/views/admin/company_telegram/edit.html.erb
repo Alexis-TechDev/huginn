@@ -1,0 +1,60 @@
+<% content_for :title, 'Company Telegram' %>
+<div class="container">
+  <h1>Telegram for <%= @company.name %></h1>
+  <p><%= link_to 'Back to companies', admin_companies_path %></p>
+  <p><%= @integration&.enabled? ? 'Enabled' : 'Disabled' %> · <%= @integration&.verified_at ? 'Bot verified' : 'Bot verification required' %></p>
+  <% if @integration&.verified_at %>
+    <p><%= @integration.display_name %> · <%= @integration.username %></p>
+  <% end %>
+  <% target = admin_company_telegram_path(@company) %>
+  <%= form_with url: target, method: :patch, local: true do %>
+    <%= hidden_field_tag :operation, 'save' %>
+    <div class="form-group">
+      <%= label_tag :bot_token, 'Bot token (enter to add or rotate)' %>
+      <%= password_field_tag :bot_token, nil, autocomplete: 'new-password', class: 'form-control' %>
+    </div>
+    <fieldset>
+      <legend>Notification preferences</legend>
+      <% LeadIntelligence::CompanyTelegram::EVENTS.each do |event| %>
+        <%= label_tag "telegram_#{event}" do %>
+          <%= check_box_tag 'preferences[]', event, @integration&.preferences&.include?(event), id: "telegram_#{event}" %>
+          <%= event.humanize %>
+        <% end %>
+      <% end %>
+    </fieldset>
+    <%= submit_tag 'Save settings', class: 'btn btn-primary' %>
+  <% end %>
+  <% if @integration&.persisted? %>
+    <%= button_to 'Verify bot', target, method: :patch, params: {operation: 'verify_bot'} %>
+    <%= button_to 'Enable', target, method: :patch, params: {operation: 'enable'} unless @integration.enabled? %>
+    <%= button_to 'Disable', target, method: :patch, params: {operation: 'disable'} if @integration.enabled? %>
+    <%= button_to 'Revoke integration', target, method: :patch, params: {operation: 'revoke'} %>
+    <h2>Authorized destinations</h2>
+    <%= form_with url: target, method: :patch, local: true do %>
+      <%= hidden_field_tag :operation, 'add_destination' %>
+      <%= label_tag :chat_id, 'Telegram chat ID' %>
+      <%= text_field_tag :chat_id, nil, required: true, autocomplete: 'off' %>
+      <%= label_tag :kind, 'Destination type' %>
+      <%= select_tag :kind, options_for_select(LeadIntelligence::CompanyTelegram::DESTINATION_KINDS.map { |kind| [kind.humanize, kind] }) %>
+      <%= submit_tag 'Authorize destination' %>
+    <% end %>
+    <ul>
+      <% @integration.destinations.order(:id).each do |destination| %>
+        <li>
+          <%= destination.kind.humanize %> · <%= destination.verified_at ? 'Verified' : 'Verification required' %>
+          <%= button_to 'Verify destination', target, method: :patch, params: {operation: 'verify_destination', destination_id: destination.id} %>
+          <% if @integration.enabled? && destination.verified_at %>
+            <%= button_to 'Send configuration test', target, method: :patch, params: {operation: 'test', destination_id: destination.id} %>
+          <% end %>
+          <%= button_to 'Remove destination', target, method: :patch, params: {operation: 'remove_destination', destination_id: destination.id} %>
+        </li>
+      <% end %>
+    </ul>
+    <h2>Configuration and delivery history</h2>
+    <ul>
+      <% @integration.audits.order(created_at: :desc).limit(25).each do |entry| %>
+        <li><%= l(entry.created_at, format: :short) %> · <%= entry.action.humanize %></li>
+      <% end %>
+    </ul>
+  <% end %>
+</div>

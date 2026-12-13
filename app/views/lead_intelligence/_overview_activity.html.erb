@@ -30,7 +30,7 @@
       <%= link_to lead_intelligence_index_path(business:@business,section:'Followups',due:'1'),class:'action-item' do %><span>Follow-ups due</span><strong><%= @due_count %></strong><% end %>
       <%= link_to lead_intelligence_index_path(business:@business,section:'Workflows'),class:'action-item' do %><span>Linked workflows</span><strong><%= @workflows.count %></strong><% end %>
       <%= link_to lead_intelligence_index_path(business:@business,section:'Intelligence'),class:'action-item' do %>
-        <span>AI analysis</span><strong><%= @selected_providers.empty? ? 'Local rules' : pluralize(@selected_providers.size,'provider') %></strong>
+        <span>AI analysis</span><strong><%= @managed_ai_profiles.blank? ? 'Local rules' : 'Company model profiles' %></strong>
       <% end %>
     </section>
   <% end %>

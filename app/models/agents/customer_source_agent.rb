@@ -56,7 +56,6 @@ module Agents
       counts = Hash.new(0)
       business = options.fetch('business')
       raise IOError, 'Inactive business membership' unless user.lead_intelligence_businesses.where(active:true,key:business).exists?
-      providers = Agents::LeadDiscoveryAgent.providers_for(user,business)
       filters = LeadIntelligence::IntentFilters.new
       seen = {}
       if options['platform'] == 'facebook_comments'
@@ -77,7 +76,7 @@ module Agents
         text = [conversation.title, conversation.content, conversation.location].compact.join(' ')
         located = options['locations'].empty? || options['locations'].any? { |place| text.match?(/(?<![[:alnum:]])#{Regexp.escape(place)}(?![[:alnum:]])/i) }
         eligible = located && conversation.published_at && conversation.published_at.between?(MAX_AGE.ago, 10.minutes.from_now)
-        status = eligible && LeadIntelligence::Discovery.ingest(user:user,source:name,business:business,payload:payload,providers:providers,filters:filters,facebook:facebook)
+        status = eligible && LeadIntelligence::Discovery.ingest(user:user,source:name,business:business,payload:payload,filters:filters,facebook:facebook,agent:self)
         key = {created:'qualified',duplicate:'duplicates'}[status] || 'rejected'
         counts[key] += 1
       rescue LeadIntelligence::Conversation::Invalid

@@ -1,0 +1,9 @@
+# Central AI resource management
+
+DFS DevForge owns approved platform AI credentials and funds inference. Companies receive explicit model and task permissions with independent allocations. Client-funded private social and mailbox credentials remain in the respective company. Platform provider invoices and company subscription receipts are separate.
+
+Phase 4B.2.4 adds company, provider, model and resource grants to the existing AI service. An active system administrator creates or revokes a grant for an operator-owned resource. Company model profiles can use only the resources that company was granted. Rails reserves requests and estimated cost against the applicable company policy before execution. OpenAI and Anthropic remain mock-only. Qualification uses approved structured Ollama or deterministic rules when no company model is available. Connection tests reserve budget and select a single approved profile. Prior receiver settings grant no inference authority.
+
+Phase 4C adds an operator interface for provider lifecycle, models, permissions, fallback, health, audited manual records, renewal reminders, usage warnings and suspension. Account for request and token allowances, monetary reservations, actual usage where available, stale reservations, renewal state, and platform and company budget limits. Fallback must remain authorized and affordable. Retain accounting for execution even when its result becomes unusable. Consumer AI subscriptions grant no assumed API entitlement.
+
+Bind every request and retrieval to server-derived company scope, operation, policy revision and authorized model. Isolate company identity, voice, knowledge, memory, conversation IDs, geographic context and workforce tools. AI output is advisory. It cannot alter approval, consent or reviewer authority.

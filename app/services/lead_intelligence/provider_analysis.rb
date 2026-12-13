@@ -22,7 +22,7 @@ module LeadIntelligence
       end
     end
 
-    def self.call(conversation, classification, providers, fallback: true)
+    def self.call(conversation, classification, providers, fallback: true, max_output_tokens: nil)
       evidence = [conversation.title, conversation.content, conversation.location].compact.join(' ')
       details = { 'location' => conversation.location || evidence[Regexp.union(IntentFilters::DEFAULT_LOCATIONS.map { |place| /(?<![[:alnum:]])#{Regexp.escape(place)}(?![[:alnum:]])/i })],
                   'urgency' => evidence[/\b(?:asap|urgently|this week|ready to buy)\b/i],
@@ -38,7 +38,7 @@ module LeadIntelligence
       ]
       providers.each do |provider|
         if provider.options['lead_structured_ollama'].to_s == 'true'
-          result = OllamaAnalysis.call(provider, conversation, classification, details)
+          result = OllamaAnalysis.call(provider, conversation, classification, details, max_output_tokens: max_output_tokens)
           return result if result
           break
         end

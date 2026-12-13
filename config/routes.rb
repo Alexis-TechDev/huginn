@@ -99,7 +99,9 @@ Rails.application.routes.draw do
   end
 
   namespace :admin do
-    resources :companies, only: [:index, :new, :create, :edit, :update]
+    resources :companies, only: [:index, :new, :create, :edit, :update] do
+      resource :telegram, only: [:edit, :update], controller: 'company_telegram'
+    end
     resources :company_memberships, only: [:index, :create]
     resources :users, except: :show do
       member do

@@ -3,11 +3,23 @@ ActiveJob::Base.queue_adapter = :test
 ActiveRecord::Base.transaction do
   klass = LeadIntelligence::AiManagement
   name = "ai_#{SecureRandom.hex(6)}"
-  user = User.create!(username:name,email:"#{name}@example.test",password:SecureRandom.hex(24),invitation_code:User::INVITATION_CODES.first)
+  user = User.create!(username:name,email:"#{name}@example.test",password:SecureRandom.hex(24),
+    invitation_code:User::INVITATION_CODES.first,admin:true)
   LeadIntelligence::Business.for_key('devforge').memberships.find_or_initialize_by(user:user).update!(role:'owner')
   ai = klass.new(actor:user,business:'devforge')
   policy_id = ai.configure!
-  local = ai.profile!(name:'local',enabled:true)
+  begin
+    ai.profile!(name:'unbound',enabled:true)
+    raise 'Implicit provider selection accepted'
+  rescue klass::Denied
+    puts 'PASS enabled profiles require an explicit platform grant'
+  end
+  local_agent = Agents::OpenaiLlmAgent.new(user:user,name:'Fixture managed Ollama',disabled:true)
+  local_agent.options = local_agent.default_options.merge('model'=>'qwen2.5:1.5b',
+    'base_url'=>'http://host.docker.internal:11434/v1','lead_structured_ollama'=>true,'api_key'=>'synthetic')
+  local_agent.save!
+  klass.grant_provider!(actor:user,business:'devforge',provider:'ollama',model:'qwen2.5:1.5b',agent_id:local_agent.id)
+  local = ai.profile!(name:'local',enabled:true,agent_id:local_agent.id)
   response = {'choices'=>[{'message'=>{'content'=>{summary:'Fixture summary',confidence:'high'}.to_json}}],
     'usage'=>{'prompt_tokens'=>15,'completion_tokens'=>9}}
   mock = LeadIntelligence::AiProviders::MockTransport.new([response])
@@ -31,7 +43,7 @@ ActiveRecord::Base.transaction do
   rescue klass::ReplayConflict
   end
   begin
-    klass.new(actor:user,business:'properties').configure!
+    klass.new(actor:user,business:'properties').profile!(name:'forged')
     raise 'Cross-business access'
   rescue LeadIntelligence::IntegrationHub::Denied
   end
@@ -53,6 +65,8 @@ ActiveRecord::Base.transaction do
   credential = user.user_credentials.create!(credential_name:'fixture-provider',credential_value:'synthetic-not-a-real-key')
   ai.configure!(providers:%w[ollama openai anthropic],models:{'ollama'=>['qwen2.5:1.5b'],'openai'=>['fixture-openai'],'anthropic'=>['fixture-anthropic']},
     monthly_requests:20,monthly_budget_microusd:100)
+  klass.grant_provider!(actor:user,business:'devforge',provider:'openai',model:'fixture-openai',credential_id:credential.id)
+  klass.grant_provider!(actor:user,business:'devforge',provider:'anthropic',model:'fixture-anthropic',credential_id:credential.id)
   cloud = ai.profile!(name:'cloud',provider:'openai',model:'fixture-openai',enabled:true,rank:1,estimated_microusd:30,credential_id:credential.id)
   fallback = LeadIntelligence::AiProviders::MockTransport.new([:failure,response])
   raise unless ai.generate!(key:'fallback',task:'summarize',text:'fixture',transport:fallback)[:status] == 'succeeded' &&
@@ -85,5 +99,15 @@ ActiveRecord::Base.transaction do
   raise unless ai.generate!(key:'disabled',task:'summarize',text:'fixture',transport:exhausted)[:status] == 'denied'
   raise unless ActiveJob::Base.queue_adapter.enqueued_jobs.empty?
   puts 'PASS request/budget exhaustion, disabled providers and zero outbound jobs'
+
+  ai.configure!(monthly_budget_microusd:100)
+  klass::Profile.find(local).update!(enabled:true)
+  LeadIntelligence::AiProviders::OllamaTransport.define_method(:call) { |**_args| response }
+  request_count = klass::Request.where(policy_id:policy_id).count
+  raise 'Probe did not reserve request' unless ai.probe!(profile_id:local)[:status] == 'succeeded' &&
+    klass::Request.where(policy_id:policy_id).count == request_count + 1
+  klass.grant_provider!(actor:user,business:'devforge',provider:'ollama',model:'qwen2.5:1.5b',agent_id:local_agent.id,revoke:true)
+  raise 'Revoked grant could probe' unless ai.probe!(profile_id:local)[:status] == 'failed'
+  puts 'PASS managed probe reserves budget and loses access when the grant is revoked'
   raise ActiveRecord::Rollback
 end

@@ -3,7 +3,7 @@ module Agents
     cannot_receive_events!
     cannot_create_events!
     default_schedule 'every_5m'
-    description 'Checks due CRM follow-ups for this account. The CRM owner is the reviewer. Use reviewer_telegram_chat_id for a private reviewer chat and the installation bot token. Email uses the reviewer account address and configured SMTP sender. Business mute controls apply.'
+    description 'Checks due CRM follow-ups for this account. Telegram requires a verified company integration. Email uses the reviewer account address and configured SMTP sender. Business mute controls apply.'
 
     def default_options
       {}
@@ -30,17 +30,15 @@ module Agents
           next unless reviewer.active_for_authentication? && reviewer_membership
           channels = []
           channels << 'email' if LeadIntelligence::Alerts.configured?(lead.business, 'email') && reviewer.email.present?
-          names = ["reviewer_telegram_chat_id_#{lead.business}", 'reviewer_telegram_chat_id']
-          chats = reviewer.user_credentials.where(credential_name:names).pluck(:credential_name,:credential_value).to_h
-          chat = chats.values_at(*names).find(&:present?) if ENV['LEAD_TELEGRAM_BOT_TOKEN'].present?
-          channels << 'telegram' if chat.present?
+          snapshot = LeadIntelligence::CompanyTelegram.snapshot(membership.business, 'follow_up', reviewer_id: reviewer.id)
+          channels << 'telegram' if snapshot
           (channels - reviewer_membership.muted_channels).each do |channel|
             delivery = lead.with_lock do
               next unless lead.next_follow_up_at == due && !terminal.include?(lead.status)
               record = LeadIntelligence::Reminder.find_or_initialize_by(lead: lead, due_at: due, channel: channel)
               if record.new_record?
                 record.update!(state: 'claimed')
-              elsif record.state == 'retry_pending' && record.updated_at <= 5.minutes.ago
+              elsif channel == 'email' && record.state == 'retry_pending' && record.updated_at <= 5.minutes.ago
                 record.update!(state: 'retry_claimed')
               else
                 next
@@ -52,7 +50,11 @@ module Agents
               if channel == 'email'
                 LeadIntelligenceMailer.follow_up(lead.id, reviewer.id).deliver_now
               else
-                LeadIntelligence::Alerts.telegram("DFS Lead Intelligence · Follow-up due #{due.iso8601}\n#{LeadIntelligence::Alerts.message(lead)}", chat_id: chat)
+                delivered = LeadIntelligence::CompanyTelegram.deliver(lead: lead, event: 'follow_up', snapshot: snapshot, due_at: due)
+                unless delivered
+                  delivery.update!(state: 'denied')
+                  next
+                end
               end
             rescue Errno::ECONNREFUSED, Net::OpenTimeout, SocketError => exception
               state = delivery.state == 'claimed' ? 'retry_pending' : 'failed'

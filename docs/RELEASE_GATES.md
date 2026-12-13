@@ -1,5 +1,7 @@
 # Release gates after Phase 3F
 
+Phase 4B.2.4 requires independent verification of all five review findings and Gates A and B before Phase 4B.3A. Operational migration requires a verified backup, rehearsal, recovery verification and owner authorization. Live Telegram, paid AI or geographic providers, live financial gateways and prospect delivery require their own activation approvals and integration checks. Geographic privacy, subscription enforcement and independent financial settlement review remain release gates for the respective phases.
+
 Date: 2026-12-03. Passing a synthetic test does not authorize live services.
 
 | Gate | Evidence/status | Required next action |

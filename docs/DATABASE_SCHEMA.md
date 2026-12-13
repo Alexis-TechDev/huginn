@@ -1,5 +1,11 @@
 # Database foundation and proposed extensions
 
+## Phase 4B.2.4 additions
+
+Additive PostgreSQL migrations introduce company Telegram integrations, authorized destinations, redacted configuration audits and centrally issued AI provider grants. The migrations leave existing company profiles, agents, credentials and configurations in place. Telegram tokens are encrypted with a company-specific purpose. PostgreSQL enforces one integration per business, unique verified bot IDs and distinct authorized chat IDs. AI grants reference the company policy and a single operator-owned provider resource. Existing AI policy and request tables retain accounting ownership.
+
+Future extensions add versioned geographic policies, geographic sources and evidence, package subscriptions, quota reservations, invoices, webhook events and settlement records. See [geographic storage](GEOGRAPHIC_INTELLIGENCE.md) and [commercial storage](COMMERCIAL_ARCHITECTURE.md).
+
 ## Phase 3E communication controls
 
 Migration 20261202000002 adds communication_stops (unique global control, initially stopped), communication_policies (unique business FK, channel permissions, disabled/stopped defaults, database-enforced manual-only enabled mode), communication_intents (composite lead/business FK, owner/creator/approver FKs, unique business/operation key, encrypted envelope, digest, revision and approval), communication_outbox (unique intent/revision, durable claim, one-attempt constraint, status and mock receipt), and communication_audits (actor/intent references and metadata-only actions/reasons).

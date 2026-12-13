@@ -9,9 +9,9 @@ module Agents
       Optional fields include `description`, `author`, `authors`, and `date_published`.
       Only use sources for which collection is permitted.
 
-      Set `provider_agent_ids` to your OpenAI LLM Agent IDs in primary-to-fallback
-      order, or leave it empty to use local rules. Provider agents can be disabled
-      and are called directly with a CRM prompt. Lead replies are stored as drafts.
+      AI qualification uses the company's authorized models and limits. Local
+      rules process requests when no authorized model is available. Lead replies
+      are stored as drafts.
 
       Set `business` to the company's workspace key for company-specific discovery.
       `intent_filters` accepts keyword, language, location, and original-host
@@ -43,7 +43,6 @@ module Agents
     end
 
     def receive(incoming_events)
-      configured_providers = providers
       filters = LeadIntelligence::IntentFilters.new(options.fetch('intent_filters', {}))
       counts = Hash.new(0)
       incoming_events.each do |event|
@@ -51,8 +50,8 @@ module Agents
 
         begin
           status = LeadIntelligence::Discovery.ingest(
-            user: user, source: event.agent.name, payload: event.payload, providers: configured_providers,
-            business: options['business'].presence, filters: filters
+            user: user, source: event.agent.name, payload: event.payload,
+            business: options['business'].presence, filters: filters, agent: self, upstream: event.agent
           )
           counts[status] += 1
           if status == :irrelevant
