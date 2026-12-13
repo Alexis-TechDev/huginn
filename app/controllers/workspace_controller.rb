@@ -22,9 +22,11 @@ class WorkspaceController < ApplicationController
     selected = params[:business].presence || businesses.first&.first
     return render json: { error: 'workspace_forbidden' }, status: :forbidden if selected && businesses.none? { |key, _| key == selected }
 
+    managed = current_user.lead_intelligence_memberships.where(role: %w[owner admin]).joins(:business)
+      .pluck('lead_intelligence_businesses.key')
     render json: {
       username: current_user.username,
-      workspaces: businesses.map { |key, name| { key: key, name: name } },
+      workspaces: businesses.map { |key, name| { key: key, name: name, can_manage_geography: current_user.admin? || managed.include?(key) } },
       selected: selected,
       overview: selected && summary(selected)
     }

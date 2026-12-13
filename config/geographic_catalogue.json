@@ -1,0 +1,21 @@
+[
+  {"id":"ng","name":"Nigeria","kind":"country"},
+  {"id":"gh","name":"Ghana","kind":"country"},
+  {"id":"bj","name":"Benin","kind":"country","aliases":["Republic of Benin"]},
+  {"id":"gb","name":"United Kingdom","kind":"country","aliases":["UK","Great Britain"]},
+  {"id":"us","name":"United States","kind":"country","aliases":["USA","United States of America"]},
+  {"id":"ng-rivers","name":"Rivers State","kind":"state","parent":"ng","aliases":["Rivers"]},
+  {"id":"ng-lagos-state","name":"Lagos","kind":"state","parent":"ng","aliases":["Lagos State"]},
+  {"id":"ng-fct","name":"Federal Capital Territory","kind":"state","parent":"ng","aliases":["FCT"]},
+  {"id":"ng-rivers-port-harcourt-lga","name":"Port Harcourt","kind":"lga","parent":"ng-rivers","aliases":["Port-Harcourt","Phalga"]},
+  {"id":"ng-rivers-ikwerre","name":"Ikwerre","kind":"lga","parent":"ng-rivers"},
+  {"id":"ng-rivers-obio-akpor","name":"Obio/Akpor","kind":"lga","parent":"ng-rivers","aliases":["Obio Akpor","Obio-Akpor"]},
+  {"id":"ng-rivers-etche","name":"Etche","kind":"lga","parent":"ng-rivers"},
+  {"id":"ng-rivers-port-harcourt","name":"Port Harcourt","kind":"city","parent":"ng-rivers","aliases":["Port-Harcourt"],"point":[4.78,7.01],"nearby":["ng-rivers-rukpokwu","ng-rivers-igwuruta","ng-rivers-omagwa","ng-rivers-aluu","ng-rivers-obio-akpor"]},
+  {"id":"ng-rivers-rukpokwu","name":"Rukpokwu","kind":"community","parent":"ng-rivers-obio-akpor","aliases":["Rukpoku"],"nearby":["ng-rivers-igwuruta","ng-rivers-port-harcourt"]},
+  {"id":"ng-rivers-igwuruta","name":"Igwuruta","kind":"town","parent":"ng-rivers-ikwerre","nearby":["ng-rivers-rukpokwu","ng-rivers-omagwa","ng-rivers-port-harcourt"]},
+  {"id":"ng-rivers-omagwa","name":"Omagwa","kind":"community","parent":"ng-rivers-ikwerre"},
+  {"id":"ng-rivers-aluu","name":"Aluu","kind":"community","parent":"ng-rivers-ikwerre"},
+  {"id":"ng-lagos","name":"Lagos","kind":"city","parent":"ng-lagos-state","point":[6.45,3.40]},
+  {"id":"ng-abuja","name":"Abuja","kind":"city","parent":"ng-fct","point":[9.07,7.48]}
+]

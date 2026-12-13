@@ -135,6 +135,13 @@ Rails.application.routes.draw do
   get "/about" => "home#about"
   get 'workspace', to: 'workspace#show', as: :workspace
   get 'workspace/overview', to: 'workspace#overview', defaults: { format: :json }, as: :workspace_overview
+  scope 'workspace/:business/geography', controller: 'geographic_policies' do
+    get '', action: :edit, as: :workspace_geography
+    get 'policy', action: :show, as: :workspace_geographic_policy
+    patch 'policy', action: :update
+    get 'places', action: :places, as: :workspace_geographic_places
+    get 'nearby', action: :nearby, as: :workspace_geographic_nearby
+  end
   scope 'workspace/:business', defaults: { format: :json } do
     resources :leads, controller: 'workspace_leads', as: :workspace_leads, only: [:index, :show, :update]
   end

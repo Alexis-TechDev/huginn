@@ -4,12 +4,17 @@ import { Notice } from "./components";
 import { Crm } from "./crm";
 import { OverviewPanel } from "./overview";
 import { useWorkspace } from "./workspace-request";
+import {
+  GeographicTargeting,
+  type GeographicLinks,
+} from "./geographic-targeting";
 
 type Links = {
   overview: string;
   timeoutMs?: string;
   crm: string;
   leads?: string;
+  geography?: string;
   signIn: string;
   signOut: string;
   account: string;
@@ -115,6 +120,16 @@ function Workspace({ links }: { links: Links }) {
             <Icon name={icon} /> {label}
           </span>
         ),
+      )}
+      {selected && current?.can_manage_geography && links.geography && (
+        <a
+          href={links.geography.replace(
+            "__business__",
+            encodeURIComponent(selected),
+          )}
+        >
+          <Icon name="discovery" /> Geographic targeting
+        </a>
       )}
       <p>Automation</p>
       <a href={links.agents}>
@@ -350,4 +365,10 @@ if (mount) {
       <Workspace links={links} />
     </WorkspaceBoundary>,
   );
+}
+
+const geographicMount = document.getElementById("geographic-targeting");
+if (geographicMount) {
+  const links = { ...geographicMount.dataset } as GeographicLinks;
+  createRoot(geographicMount).render(<GeographicTargeting links={links} />);
 }

@@ -18,7 +18,7 @@ export type Overview = {
 };
 type Identity = {
   username: string;
-  workspaces: { key: string; name: string }[];
+  workspaces: { key: string; name: string; can_manage_geography?: boolean }[];
 };
 type Data = Identity & { selected: string | null; overview: Overview | null };
 type State =
@@ -82,6 +82,8 @@ function validOverview(
       typeof item.key !== "string" ||
       !item.key ||
       typeof item.name !== "string" ||
+      (item.can_manage_geography !== undefined &&
+        typeof item.can_manage_geography !== "boolean") ||
       keys.has(item.key)
     )
       return false;

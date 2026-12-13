@@ -13,7 +13,11 @@
     <div class="form-group">
       <% if @company.persisted? %>
         <%= link_to 'Telegram settings', edit_admin_company_telegram_path(@company) if @company.active? %>
+        <%= link_to 'Geographic targeting', workspace_geography_path(business: @company.key) if @company.active? %>
       <% else %>
+        <%= label_tag :configure_geography do %>
+          <%= check_box_tag :configure_geography, '1' %> Set geographic targets after saving
+        <% end %>
         <%= label_tag :configure_telegram do %>
           <%= check_box_tag :configure_telegram, '1' %> Configure Telegram after saving
         <% end %>

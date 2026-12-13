@@ -1,6 +1,32 @@
 # Geographic Intelligence
 
-Phase 4B.3A introduces company targeting. Phase 4B.3B applies that targeting during discovery and qualification. Phase 4B.3C exposes review and discovery history. These are planned capabilities.
+Phase 4B.3A introduces geographic targeting configuration. Authorized company owners, company administrators and active system administrators can open Geographic targeting from their workspace or company administration. Company registration can continue into geography after the company and its initial Owner membership commit. Phase 4B.3B applies these settings during discovery and qualification. Phase 4B.3C exposes review and discovery history.
+
+## Phase 4B.3A contract
+
+- Rails rechecks company access on each endpoint. A write locks the active business, applicable membership and operator account, compares the submitted revision, then writes the policy and audit event atomically. A conflicting revision returns HTTP 409 for explicit reload. A no-op save adds no revision.
+- Migration 20261213000004 adds one geographic policy row per company and one attributed event per saved revision. It adds no extension, backfill or geometry column. The original businesses have virtual defaults until their first authorized save. DFS DevForge starts with Nigeria as its primary market, international scope and remote services. Alexis Prime Properties starts with Rivers State and Port Harcourt. Existing classifiers and their buyer-intent checks continue independently.
+- Rules store canonical, provider-qualified place IDs, display names and ancestor IDs for offline catalogue entries. Manual area labels and administrative context are marked as manually entered, with no verified hierarchy or radius center. The rules distinguish primary, secondary and excluded targets, administrative areas and radius circles, and strict and explicitly bounded flexible policies. Exclusion wins for overlapping administrative references. Suggestions never add a target automatically. Discovery enforcement, polygon data and geographic evidence from leads belong to later phases.
+- The browser's current-location preview begins only on a button press, needs explicit permission, has a one-minute freshness limit and displays the device's reported accuracy. The browser computes proximity to public catalogue reference points locally after confirmation. The preview can be cleared and its coordinates never enter the policy, requests, logs, storage, analytics or audit. Permanent targeting uses a separately selected named place and explicit policy confirmation.
+
+## Offline catalogue and limits
+
+The registered adapter is an in-process offline catalogue. It has no external endpoint, network transport or API key. Search normalizes alternative spellings, and includes place type and context to distinguish duplicate names such as Lagos city and state. A lookup has a one-second execution limit and returns at most ten records. Rails applies per-user limits to lookup and save requests. The current production cache is per process. The immutable catalogue is loaded once per process, and responses carrying policy or search data use no-store.
+
+The small fixture catalogue contains independently compiled place facts and rounded public reference points. It is provided under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). City reference points use [Wikidata's CC0 structured data](https://www.wikidata.org/wiki/Wikidata:Licensing) for [Port Harcourt](https://www.wikidata.org/wiki/Q217432), [Lagos](https://www.wikidata.org/wiki/Q8673) and [Abuja](https://www.wikidata.org/wiki/Q3787). Administrative context includes [Rivers State](https://www.wikidata.org/wiki/Q503923) and [Lagos State](https://www.wikidata.org/wiki/Q6053526). Rivers State publications corroborate [Rukpokwu in Obio/Akpor](https://moic.rv.gov.ng/the-revived-6-grassroot-model-phcs-and-healthcare-delivery/) and [Igwuruta, Omagwa and Aluu in Ikwerre](https://moic.rv.gov.ng/wobodo-concludes-wards-visit-ready-for-development/).
+
+Nearby relationships are curated recommendations for the fixture, with within/outside labels based on the recorded administrative hierarchy. The dataset supplies neither municipal polygons nor a coverage guarantee. Radius rules are available for catalogue entries that have a public reference point. Outside the catalogue, enter a named area manually. Browser geolocation requires a secure context and a browser grant. [Geolocation standard](https://www.w3.org/TR/geolocation/)
+
+## Phase 4B.3A verification and rollout
+
+| Check | Result |
+| --- | --- |
+| Geographic Rails and PostgreSQL | 20 checks passed, including onboarding during a provider outage, lookup deadline and throttling, cross-company denial, revocation, inactive companies, concurrent edits, audit history, and exclusion and radius validation. |
+| Gate A | 60 workspace and six pending-edit checks passed. |
+| Chrome and Gate B | 24 tests passed with zero skipped. Five cover geographic onboarding settings, keyboard and mobile interaction, accessibility checks, temporary location privacy and failure recovery. The 19 existing tests include real two-editor revocation. |
+| Assets | Workspace build, TypeScript and formatting checks passed. |
+
+Migration 20261213000004 was applied to disposable PostgreSQL only. Existing profiles and policies need no backfill. A future rollout requires separate migration authorization and an updated workspace asset build. Real-device geolocation, production catalogue coverage and a live provider were outside these checks. Geographic prospect discovery, full boundary geometry and maps remain deferred. The [mock gateway lock-order finding](PHASE_4B24_SECURITY_REPORT.md#open-finding--mock-only-gateway-claim-versus-intent-revision) stays open before live email delivery.
 
 ## Targeting and onboarding
 

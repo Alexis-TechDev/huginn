@@ -6,6 +6,7 @@ module LeadIntelligence
 
     has_many :memberships, class_name: 'LeadIntelligence::Membership', dependent: :destroy
     has_many :users, through: :memberships
+    has_one :geographic_policy, class_name: 'LeadIntelligence::GeographicPolicy', dependent: :destroy
 
     validates :key, format: { with: /\A(?:devforge|properties|client_[0-9a-f]{16})\z/ }, uniqueness: true
     validates :name, :category, presence: true

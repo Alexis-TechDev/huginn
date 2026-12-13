@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4B.3A · Geographic Intelligence foundation
+
+Company onboarding and the V2 workspace expose a versioned, company-scoped targeting policy. Administrators can search the offline place catalogue, review nearby recommendations, configure inclusions and exclusions, and preview a temporary device-based radius without transmitting device coordinates. The [geographic architecture](GEOGRAPHIC_INTELLIGENCE.md) documents the policy, additive migration and provider boundary. Geographic discovery and qualification remain in Phase 4B.3B.
+
 ## Phase 4B.2.4.2 · Communication lock order
 
 Telegram dispatch and administrative sends use the same global stop and policy ordering as gateway dispatch. Two separate PostgreSQL connections verified contention on the stop row and cancellation during an in-flight gateway operation. See the [security report](PHASE_4B24_SECURITY_REPORT.md#phase-4b242--communication-lock-order) for evidence and the remaining independent review gate.

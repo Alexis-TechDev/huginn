@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Geographic targeting · DFS Lead Intelligence</title>
+    <%= csrf_meta_tags %>
+    <link rel="stylesheet" href="/dfs-v2/workspace.css">
+    <script type="module" src="/dfs-v2/workspace.js"></script>
+  </head>
+  <body class="workspace-page">
+    <div id="geographic-targeting" data-company="<%= @company.key %>" data-company-name="<%= @company.name %>"
+      data-policy="<%= workspace_geographic_policy_path(business: @company.key) %>"
+      data-places="<%= workspace_geographic_places_path(business: @company.key) %>"
+      data-nearby="<%= workspace_geographic_nearby_path(business: @company.key) %>"
+      data-back="<%= current_user.admin? ? admin_companies_path : workspace_path(business: @company.key) %>">
+      <main class="boot-fallback">
+        <h1>Geographic targeting</h1>
+        <noscript><p>Enable JavaScript to edit this company’s geographic policy.</p></noscript>
+        <%= link_to 'Back to workspace', workspace_path(business: @company.key), class: 'button' %>
+      </main>
+    </div>
+  </body>
+</html>

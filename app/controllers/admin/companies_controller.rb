@@ -19,7 +19,13 @@ class Admin::CompaniesController < ApplicationController
       @company.save!
       @company.memberships.create!(user: actor, role: 'owner')
     end
-    destination = params[:configure_telegram] == '1' ? edit_admin_company_telegram_path(@company) : admin_companies_path
+    destination = if params[:configure_geography] == '1'
+                    workspace_geography_path(business: @company.key)
+                  elsif params[:configure_telegram] == '1'
+                    edit_admin_company_telegram_path(@company)
+                  else
+                    admin_companies_path
+                  end
     redirect_to destination, notice: "Created #{@company.name}."
   rescue ActiveRecord::RecordInvalid
     render :new, status: :unprocessable_entity
