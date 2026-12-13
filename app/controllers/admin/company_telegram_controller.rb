@@ -101,7 +101,15 @@ class Admin::CompanyTelegramController < ApplicationController
       token, chat_id = authorized
       Telegram.request(token, 'sendMessage', chat_id: chat_id, text: 'DFS Lead Intelligence Telegram configuration test.')
     elsif operation == 'verify_destination'
-      raise Telegram::Denied unless bot_id && destination_access?(credential, bot_id, destination)
+      allowed = bot_id && destination_access?(credential, bot_id, destination) do
+        with_configuration do |integration|
+          stop = LeadIntelligence::CommunicationGateway::Stop.lock.find_by(name: 'global')
+          policy = LeadIntelligence::CommunicationGateway::Policy.lock.find_by(business: @company.key)
+          integration.id == id && integration.revision == revision && integration.verified_at &&
+            integration.destinations.exists?(id: destination.id) && stop&.stopped == false && !policy&.stopped?
+        end
+      end
+      raise Telegram::Denied unless allowed
     else
       details = Telegram.request(credential, 'getMe')
       raise Telegram::Denied unless details['is_bot'] == true && details['id'].is_a?(Integer) && details['id'].positive?
@@ -129,14 +137,26 @@ class Admin::CompanyTelegramController < ApplicationController
   end
 
   def destination_access?(credential, bot_id, destination)
-    chat = Telegram.request(credential, 'getChat', chat_id: destination.chat_id)
-    return false unless chat['id'] == destination.chat_id && chat['type'] == destination.kind
-    return true if destination.kind == 'private'
+    chat_id = destination.chat_id
+    chat = Telegram.request(credential, 'getChat', chat_id: chat_id)
+    return false unless Telegram.matches_chat?(chat, chat_id, destination.kind)
+    if destination.kind == 'private'
+      return false unless block_given? && yield
 
-    bot = Telegram.request(credential, 'getChatMember', chat_id: destination.chat_id, user_id: bot_id)
-    return false unless bot.dig('user', 'id') == bot_id
-    return bot['can_post_messages'] == true if destination.kind == 'channel'
+      # Finding a chat does not establish that the bot can deliver to it.
+      confirmation = Telegram.request(credential, 'sendMessage', chat_id: chat_id,
+        text: 'DFS Lead Intelligence destination verification.', protect_content: true)
+      return Telegram.matches_chat?(confirmation['chat'], chat_id, 'private') &&
+        confirmation['message_id'].is_a?(Integer) && confirmation['message_id'].positive?
+    end
 
-    %w[member administrator creator].include?(bot['status'])
+    bot = Telegram.request(credential, 'getChatMember', chat_id: chat_id, user_id: bot_id)
+    identity = bot['user']
+    return false unless identity.is_a?(Hash) && Telegram.numeric_id(identity['id']) == bot_id && identity['is_bot'] == true
+    return true if bot['status'] == 'creator'
+    return bot['status'] == 'administrator' && bot['can_post_messages'] == true if destination.kind == 'channel'
+
+    bot['status'] == 'administrator' ||
+      (bot['status'] == 'member' && chat['permissions'].is_a?(Hash) && chat['permissions']['can_send_messages'] == true)
   end
 end

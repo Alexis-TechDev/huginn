@@ -12,7 +12,11 @@ telegram.define_singleton_method(:request) do |credential, operation, **fields|
   when 'getChat'
     {'id' => fields[:chat_id].to_i, 'type' => fields[:chat_id] == 2002 ? 'private' : 'group'}
   when 'sendMessage'
-    deliveries << fields
+    if fields[:text] == 'DFS Lead Intelligence destination verification.'
+      {'chat' => {'id' => fields[:chat_id].to_s, 'type' => 'private'}, 'message_id' => 1}
+    else
+      deliveries << fields
+    end
   else
     raise 'Unexpected Telegram operation'
   end
@@ -44,6 +48,17 @@ ActiveRecord::Base.transaction do
     verified_at: Time.current, bot_id: 101, preferences: telegram::EVENTS,
     sealed_token: telegram.seal_token(telegram::Integration.new(business_id: companies.first.id), 'synthetic-token'))
   destination = integration.destinations.create!(chat_id: 1001, kind: 'private', verified_at: Time.current)
+  second = telegram::Integration.create!(business_id: companies.last.id, bot_id: 303)
+  begin
+    telegram::Destination.transaction(requires_new: true) do
+      second.destinations.create!(chat_id: destination.chat_id, kind: 'private')
+    end
+    raise 'Same chat accepted for separate bots'
+  rescue ActiveRecord::RecordNotUnique
+    raise 'Exclusive destination ownership was lost' unless destination.reload.integration_id == integration.id
+  end
+  second.destroy!
+  puts 'PASS exclusive chat destination enforced across different company bots'
 
   isolated_entry = isolated.conversation_entries.create!(kind: 'handoff', channel: 'manual', body: 'Fixture handoff', reference: SecureRandom.uuid)
   LeadIntelligence::Alerts.deliver(isolated)
@@ -55,7 +70,26 @@ ActiveRecord::Base.transaction do
   raise 'Reminder inherited a destination' unless deliveries.size == 1 && deliveries.first[:chat_id] == destination.chat_id
   puts 'PASS unconfigured alert, reminder and handoff never use legacy credentials'
 
+  pending = telegram.snapshot(companies.first, 'lead_alert', reviewer_id: user.id)
+  event = {lead: configured, event: 'lead_alert', snapshot: pending}
+  integration.update!(enabled: false)
+  raise 'Disabled integration could dispatch' if telegram.deliver(**event)
+  integration.update!(enabled: true)
+  companies.first.update!(active: false)
+  raise 'Inactive company could dispatch' if telegram.deliver(**event)
+  companies.first.update!(active: true)
+  removed = integration.destinations.create!(chat_id: 1002, kind: 'private', verified_at: Time.current)
+  removed_snapshot = [*pending[0...-1], [removed.id]]
+  removed.destroy!
+  raise 'Removed destination could dispatch' if telegram.deliver(**event.merge(snapshot: removed_snapshot))
+  integration.increment!(:revision)
+  raise 'Outdated bot revision could dispatch' if telegram.deliver(**event)
+  raise 'Denied dispatch reached transport' unless deliveries.size == 1
+  puts 'PASS disables, deactivations, removed destinations and stale rotations deny unclaimed notifications'
+
   LeadIntelligence::Alerts.deliver(configured)
+  replay = telegram.snapshot(companies.first, 'lead_alert', reviewer_id: user.id)
+  raise 'A durable claim permitted a second transport call' if telegram.deliver(lead: configured, event: 'lead_alert', snapshot: replay)
   entry = configured.conversation_entries.create!(kind: 'handoff', channel: 'manual', body: 'Fixture handoff', reference: SecureRandom.uuid)
   snapshot = telegram.snapshot(companies.first, 'handoff', reviewer_id: user.id)
   2.times { HandoffNotificationJob.perform_now(entry.id, snapshot) }
@@ -74,6 +108,7 @@ ActiveRecord::Base.transaction do
   raise 'Revoked member accepted' if telegram.deliver(lead: configured, event: 'lead_alert', snapshot: current)
   raise 'Unexpected transport call' unless deliveries.size == 3
   puts 'PASS cross-company snapshots, stale revisions and revoked memberships denied'
+  raise 'Per-destination claim missing' unless telegram::DispatchClaim.where(delivery_key: "#{configured.id}:lead_alert:initial:#{destination.id}").exists?
 
   password = SecureRandom.hex(24)
   operator = User.create!(username: "operator_#{SecureRandom.hex(4)}", email: "#{SecureRandom.hex(6)}@example.test",
@@ -117,5 +152,27 @@ ActiveRecord::Base.transaction do
   patch.call('remove_destination', destination_id: destination.id)
   raise 'Cross-company destination was removed' unless destination.reload.persisted?
   puts 'PASS token is write-only, independent destination verification and cross-company administration denial'
+
+  controller = Admin::CompanyTelegramController.new
+  fixture = Struct.new(:chat_id, :kind)
+  chat = {}
+  member = {}
+  telegram.define_singleton_method(:request) { |_, operation, **| operation == 'getChat' ? chat : member }
+  [
+    ['group', 'member', {'can_send_messages' => true}, {}, true],
+    ['group', 'member', {'can_send_messages' => false}, {}, false],
+    ['supergroup', 'left', {'can_send_messages' => true}, {}, false],
+    ['channel', 'administrator', nil, {'can_post_messages' => true}, true],
+    ['channel', 'administrator', nil, {'can_post_messages' => false}, false],
+    ['channel', 'member', nil, {'can_post_messages' => true}, false],
+    ['channel', 'creator', nil, {}, true]
+  ].each do |kind, status, permissions, rights, allowed|
+    chat = {'id' => '-1002002', 'type' => kind, 'permissions' => permissions}
+    member = {'user' => {'id' => '202', 'is_bot' => true}, 'status' => status}.merge(rights)
+    raise 'Incorrect Telegram permission decision' unless
+      controller.send(:destination_access?, synthetic_token, 202, fixture.new(-1002002, kind)) == allowed
+  end
+  raise 'Fractional Telegram ID accepted' if telegram.matches_chat?({'id' => -1002002.0, 'type' => 'channel'}, -1002002, 'channel')
+  puts 'PASS numeric IDs, group posting permissions and channel authorization'
   raise ActiveRecord::Rollback
 end

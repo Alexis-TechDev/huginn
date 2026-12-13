@@ -16,6 +16,9 @@ module LeadIntelligence
     class Audit < ActiveRecord::Base
       self.table_name = 'company_telegram_audits'
     end
+    class DispatchClaim < ActiveRecord::Base
+      self.table_name = 'company_telegram_dispatch_claims'
+    end
 
     EVENTS = %w[lead_alert follow_up handoff].freeze
     DESTINATION_KINDS = %w[private group supergroup channel].freeze
@@ -60,7 +63,15 @@ module LeadIntelligence
             current.conversation_entries.where(kind: 'handoff').maximum(:id) != entry_id)
 
           connection = authorized_destination(business, event, snapshot, destination_id)
-          connection && [*connection, message(current, event)]
+          next unless connection
+
+          # Committing this one-shot claim is the authorization boundary.
+          occurrence = entry_id || due_at&.utc&.iso8601(6) || 'initial'
+          key = [current.id, event, occurrence, destination_id].join(':')
+          next if DispatchClaim.exists?(delivery_key: key)
+
+          DispatchClaim.create!(delivery_key: key)
+          [*connection, message(current, event)]
         end
         next unless authorized
 
@@ -105,6 +116,7 @@ module LeadIntelligence
 
     def self.request(token, operation, **parameters)
       raise Denied unless ENV['DFS_COMPANY_TELEGRAM_LIVE'] == 'true' && TOKEN_FORMAT.match?(token) && OPERATIONS.include?(operation)
+      raise Denied if Integration.connection_pool.with_connection(&:transaction_open?)
 
       client = OutboundProxy.configure_net_http(Net::HTTP.new('api.telegram.org', 443, nil))
       client.use_ssl = true
@@ -117,12 +129,23 @@ module LeadIntelligence
       request.set_form_data(parameters)
       response = client.start { |http| http.request(request) }
       result = JSON.parse(response.body)
-      raise Denied unless response.is_a?(Net::HTTPSuccess) && result['ok'] == true
+      raise Denied unless response.is_a?(Net::HTTPSuccess) && result.is_a?(Hash) && result['ok'] == true && result['result'].is_a?(Hash)
 
       result.fetch('result')
     rescue StandardError
       # HTTP exception details can contain the token-bearing request path.
       raise Denied, 'Telegram request could not be confirmed', cause: nil
+    end
+
+    def self.numeric_id(value)
+      case value
+      when Integer then value
+      when /\A-?[1-9]\d{0,15}\z/ then Integer(value, 10)
+      end
+    end
+
+    def self.matches_chat?(chat, id, kind)
+      chat.is_a?(Hash) && numeric_id(chat['id']) == id && chat['type'] == kind
     end
   end
 end
