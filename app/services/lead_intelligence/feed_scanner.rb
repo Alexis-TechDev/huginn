@@ -62,12 +62,15 @@ module LeadIntelligence
       uri = Source.https_url(source.feed_url)
       raise FeedError, 'Only public HTTPS feed URLs are supported' unless uri
 
+      scan_policy = Discovery.capture_policy(user: user, business: source.business)
+      raise FeedError, 'Inactive company or membership' unless scan_policy
+
       entries = parse(fetch(uri))
       entries.first(MAX_ENTRIES).each do |item|
         result.scanned += 1
         begin
           status = Discovery.ingest(
-            user: user, business: source.business, source: source.name, feed: source,
+            user: user, business: source.business, source: source.name, feed: source, scan_policy: scan_policy,
             payload: {
               url: item.url, title: item.title, content: item.content, description: item.summary,
               author: item.authors.first&.name, published_at: item.date_published

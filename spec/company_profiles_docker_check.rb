@@ -38,6 +38,10 @@ ActiveRecord::Base.transaction do
     page.post(profiles, params: { authenticity_token: token, company: fields.merge(name: name) })
     company = LeadIntelligence::Business.find_by!(name: name)
     assert_check(company.memberships.sole.user == admin && company.memberships.sole.role == 'owner', 'Missing owner')
+    policy = LeadIntelligence::GeographicPolicy
+    company.create_geographic_policy!(revision: 1, settings: policy.normalize(
+      {'coverage' => 'nationwide', 'matching' => 'strict', 'remote_services' => false,
+       'targets' => [{'id' => 'offline:ng', 'priority' => 'primary', 'shape' => 'boundary'}]}))
     company
   end
   company = clients.first
@@ -50,7 +54,7 @@ ActiveRecord::Base.transaction do
   assert_check(admin.lead_intelligence_sources.exists?(business: company.key), 'Company source registration failed')
   submit = lambda do |user, business, text, path|
     LeadIntelligence::Discovery.ingest(user: user, business: business, source: 'Fixture feed',
-      payload: { url: "https://example.test/#{path}", title: text, content: text })
+      payload: { url: "https://example.test/#{path}", title: text, content: "#{text}. Our company is based in Lagos City." })
   end
   request = 'We need a refrigerated van'
   assert_check(submit.call(outsider, company.key, request, 'one') == :irrelevant, 'Missing membership accepted')
@@ -71,7 +75,7 @@ ActiveRecord::Base.transaction do
     raise 'Unexpected feed' unless uri.to_s == feed.feed_url
     <<~XML
       <rss version="2.0"><channel><title>Fixture</title><link>https://example.test/</link><description>Fixture</description>
-        <item><title>We need pallet transport</title><description>We need pallet transport</description><link>https://example.test/rss-buyer</link></item>
+        <item><title>We need pallet transport</title><description>We need pallet transport. Our company is based in Lagos City.</description><link>https://example.test/rss-buyer</link></item>
         <item><title>We offer cold storage</title><description>We offer cold storage</description><link>https://example.test/rss-seller</link></item>
       </channel></rss>
     XML
@@ -83,7 +87,7 @@ ActiveRecord::Base.transaction do
     <<~XML
       <feed xmlns="http://www.w3.org/2005/Atom"><title>Fixture</title><id>urn:dfs:feed</id>
         <entry><id>urn:dfs:entry</id><title>We need cold storage</title>
-          <link href="https://example.test/atom-buyer"/><summary>We need cold storage</summary>
+          <link href="https://example.test/atom-buyer"/><summary>We need cold storage. Our company is based in Lagos City.</summary>
         </entry>
       </feed>
     XML

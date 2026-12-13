@@ -100,7 +100,7 @@ begin
   reviewer_membership = business.memberships.create!(user: reviewer, role: 'admin')
   lead = owner.lead_intelligence_leads.create!(business: business.key, source: 'Synthetic',
     source_url: 'https://example.test/reanalysis', title: 'Synthetic website request',
-    content: 'Private synthetic source evidence', fingerprint: SecureRandom.hex(16),
+    content: 'I need a website. Our company is based in Lagos City.', fingerprint: SecureRandom.hex(16),
     score: 55, priority: 'warm', status: 'new', response_draft: 'Original synthetic draft',
     approved_draft: 'Original synthetic draft', approved_at: Time.current,
     analysis_details: { 'facebook' => { 'type' => 'post', 'post_url' => 'https://example.test/original' } },
@@ -229,7 +229,7 @@ begin
       Thread.current[:reanalysis_barrier] = [ready, resume]
       LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic', business: business.key,
         payload: { url: discovered_source, title: 'Looking for a web developer',
-          content: 'I need a web developer to build an ecommerce website for my business.' })
+          content: 'I need a web developer to build an ecommerce website for my business. Our company is based in Lagos City.' })
     end
   end
   begin
@@ -252,7 +252,7 @@ begin
   check('internal notification bookkeeping permits otherwise current enrichment') do
     status = LeadIntelligence::Discovery.ingest(user: owner, source: 'Synthetic', business: business.key,
       payload: { url: enriched_source, title: 'Need a website',
-        content: 'We need to build a website for our new business this week.' })
+        content: 'We need to build a website for our new business this week. Our company is based in Lagos City.' })
     enriched = LeadIntelligence::Lead.find_by(source_url: enriched_source)
     status == :created && enriched&.response_draft == 'Synthetic replacement draft' &&
       enriched.alert_status == { 'email' => 'sent' } && ActiveJob::Base.queue_adapter.enqueued_jobs.empty?
@@ -264,7 +264,7 @@ begin
     Rails.application.executor.wrap do
       Thread.current[:reanalysis_barrier] = [ready, resume]
       LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic', business: business.key,
-        payload: {url: revoked_source, title: 'Need a website', content: 'I need a web developer for an ecommerce website.'})
+        payload: {url: revoked_source, title: 'Need a website', content: 'I need a web developer for an ecommerce website. Our company is based in Lagos City.'})
     end
   end
   begin
@@ -298,7 +298,7 @@ begin
     Rails.application.executor.wrap do
       Thread.current[:discovery_creation_barrier] = [ready, resume]
       LeadIntelligence::Discovery.ingest(user: User.find(owner.id), source: 'Synthetic',
-        payload: {url: uncommitted_source, title: 'Need a website', content: 'I need an ecommerce website this week.'})
+        payload: {url: uncommitted_source, title: 'Need a website', content: 'I need an ecommerce website this week. Our company is based in Lagos City.'})
     end
   end
   begin

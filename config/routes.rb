@@ -11,6 +11,7 @@ Rails.application.routes.draw do
     end
     member do
       post :analyze
+      post :correct_geography
       post :outreach
       post :notify_lead
     end

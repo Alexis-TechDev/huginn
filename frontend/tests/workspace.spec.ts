@@ -58,6 +58,49 @@ async function openCrmFixture(page: Page) {
   await expect(page.getByText(profile.lead.evidence)).toBeVisible();
 }
 
+test("lead detail shows geographic evidence and its policy revision", async ({
+  page,
+}) => {
+  await page.route(`${preview}${profileRoute}`, (route) =>
+    route.fulfill({
+      json: {
+        ...profile,
+        lead: {
+          ...profile.lead,
+          geography: {
+            status: "primary",
+            reason: "Evidence supports a primary market.",
+            market: "Nigeria",
+            dimension: "business_location",
+            policy_revision: 2,
+            evidence: [
+              {
+                dimension: "business_location",
+                place: { label: "Lagos, Nigeria" },
+                excerpt: "Lagos",
+                verification: "verified",
+                provenance: "source_statement",
+              },
+            ],
+          },
+        },
+      },
+    }),
+  );
+  await openCrmFixture(page);
+  await expect(
+    page.getByRole("heading", { name: "Geographic assessment" }),
+  ).toBeVisible();
+  await expect(page.getByText(/primary market/)).toBeVisible();
+  await expect(page.getByText(/Nigeria.*Policy revision 2/)).toBeVisible();
+  await expect(
+    page.getByText(/Lagos, Nigeria.*source statement/i),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /review geographic evidence/ }),
+  ).toHaveAttribute("href", profile.lead.legacy_path);
+});
+
 for (const status of [401, 404, 409]) {
   test(`profile handles HTTP ${status} and recovery`, async ({ page }) => {
     let writes = 0;

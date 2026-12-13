@@ -203,23 +203,34 @@ class LeadIntelligenceController < ApplicationController
   end
   def analyze
     version = params[:version]
+    snapshot = nil
+    correction = nil
     result = LeadIntelligence::Lead.transaction do
-      lock_crm_lead!(owner_only: true)
+      lock_crm_lead!(owner_only: true, check_account: true)
       next :invalid unless canonical_crm_version?(version)
       next :stale unless version == @lead.crm_version
+      snapshot = LeadIntelligence::GeographicAssessment.capture(@lead.business_record)
+      correction = LeadIntelligence::GeographicDecision.correction(@lead)
     end
     return crm_edit_error('Reload the lead before running analysis.', :unprocessable_entity) if result == :invalid
     return analysis_conflict if result == :stale
 
+    conversation, classification = LeadIntelligence::Processor.analysis_input(@lead)
+    assessment = LeadIntelligence::GeographicAssessment.new.call(conversation, classification, snapshot, correction: correction)
     attributes = begin
-      LeadIntelligence::Processor.analysis_attributes(@lead)
+      LeadIntelligence::Processor.analysis_attributes(@lead, conversation, classification) if assessment.accepted?
     rescue LeadIntelligence::ProviderAnalysis::Unavailable
       nil
     end
 
     result = LeadIntelligence::Lead.transaction do
-      lock_crm_lead!(owner_only: true)
-      next :stale unless version == @lead.crm_version
+      lock_crm_lead!(owner_only: true, check_account: true)
+      next :stale unless version == @lead.crm_version &&
+        LeadIntelligence::GeographicAssessment.current?(@lead.business_record, snapshot)
+      unless assessment.accepted?
+        save_geographic_review!(assessment, origin: 'analysis', activity: 'Geographic assessment needs review.')
+        next :geography
+      end
       next :unavailable unless attributes
 
       if @lead.outreach_state.values_at('human_controlled', 'stopped').any?
@@ -232,12 +243,55 @@ class LeadIntelligenceController < ApplicationController
         review_notes: @lead.review_notes + [crm_activity('analysis', 'Lead analysis updated.')],
         updated_at: @lead.next_crm_timestamp
       ))
+      LeadIntelligence::GeographicDecision.record!(@lead, assessment, origin: 'analysis', actor: current_user)
       :saved
     end
     return analysis_conflict if result == :stale
     return crm_edit_error('Analysis is temporarily unavailable.', :service_unavailable) if result == :unavailable
+    if result == :geography
+      return redirect_to lead_intelligence_path(@lead, business: @business), status: :see_other,
+        alert: 'Geographic assessment updated for review. The response draft was preserved.'
+    end
 
     redirect_to lead_intelligence_path(@lead, business: @business), status: :see_other, notice: 'Analysis updated'
+  rescue LeadIntelligence::Conversation::Invalid
+    crm_edit_error('The original source could not be analyzed safely.', :unprocessable_entity)
+  end
+
+  def correct_geography
+    fields = params.require(:geographic_review)
+    unless fields.is_a?(ActionController::Parameters) && canonical_crm_version?(fields[:version]) &&
+        LeadIntelligence::GeographicAssessment::DIMENSIONS.include?(fields[:dimension])
+      return crm_edit_error('Choose a location and geographic dimension from the current lead.', :unprocessable_entity)
+    end
+    snapshot = LeadIntelligence::Lead.transaction do
+      lock_crm_lead!(manage: true, check_account: true)
+      LeadIntelligence::GeographicAssessment.capture(@lead.business_record) if @lead.crm_version == fields[:version]
+    end
+    return analysis_conflict unless snapshot
+
+    place = LeadIntelligence::GeographicLookup.new.find(fields[:place_id])
+    return crm_edit_error('Choose a location from the offline catalogue.', :unprocessable_entity) unless place
+
+    evaluator = LeadIntelligence::GeographicAssessment.new
+    fact = evaluator.reviewer_fact(fields[:dimension], place, @lead.source_url, snapshot.revision)
+    conversation, classification = LeadIntelligence::Processor.analysis_input(@lead)
+    assessment = evaluator.call(conversation, classification, snapshot, correction: fact)
+    saved = LeadIntelligence::Lead.transaction do
+      lock_crm_lead!(manage: true, check_account: true)
+      next false unless @lead.crm_version == fields[:version] &&
+        LeadIntelligence::GeographicAssessment.current?(@lead.business_record, snapshot)
+
+      save_geographic_review!(assessment, origin: 'reviewer', activity: 'Reviewer corrected the geographic interpretation.')
+      true
+    end
+    return analysis_conflict unless saved
+
+    redirect_to lead_intelligence_path(@lead, business: @business), status: :see_other, notice: 'Geographic review saved'
+  rescue LeadIntelligence::Conversation::Invalid, ActionController::ParameterMissing
+    crm_edit_error('The geographic review could not be saved.', :unprocessable_entity)
+  rescue LeadIntelligence::GeographicLookup::Unavailable
+    crm_edit_error('The geographic catalogue is temporarily unavailable.', :service_unavailable)
   end
   def notify_lead
     LeadIntelligence::Processor.notify!(@lead)
@@ -309,12 +363,13 @@ class LeadIntelligenceController < ApplicationController
 
   private
 
-  def lock_crm_lead!(manage: false, owner_only: false)
+  def lock_crm_lead!(manage: false, owner_only: false, check_account: false)
     @business ||= @scope.where(id: params[:id]).pick(:business)
     raise ActiveRecord::RecordNotFound unless @business
 
     membership = LeadIntelligence::WorkspaceLeads.membership(current_user, @business, lock: true)
     raise ActiveRecord::RecordNotFound unless membership && (!manage || membership.can_manage_sources?)
+    raise ActiveRecord::RecordNotFound if check_account && !User.lock.find_by(id: current_user.id)&.active_for_authentication?
 
     @manageable.delete(@business)
     @manageable << @business if membership.can_manage_sources?
@@ -322,6 +377,12 @@ class LeadIntelligenceController < ApplicationController
       assigned_keys: owner_only ? [] : @manageable & [@business]).lock.find(params[:id])
     @lead.communication_actor = current_user
     membership
+  end
+
+  def save_geographic_review!(assessment, origin:, activity:)
+    LeadIntelligence::GeographicDecision.record!(@lead, assessment, origin: origin, actor: current_user)
+    @lead.update!(review_notes: @lead.review_notes + [crm_activity('geography', activity)],
+      updated_at: @lead.next_crm_timestamp)
   end
 
   def valid_crm_version?(version)

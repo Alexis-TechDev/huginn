@@ -18,6 +18,21 @@ export type Detail = Lead & {
   intent: string | null;
   qualification: Record<string, string | number>;
   recorded_location?: string | null;
+  geography?: {
+    status: string;
+    reason: string;
+    market?: string | null;
+    dimension?: string | null;
+    policy_revision?: number;
+    evidence?: {
+      dimension: string;
+      place: { label: string } | null;
+      excerpt: string;
+      verification: string;
+      provenance: string;
+      superseded?: boolean;
+    }[];
+  };
   owner: string;
   reviewer: string;
   followup_at: string | null;
@@ -60,6 +75,18 @@ const stage = (v: unknown) =>
   object(v) && [v.key, v.label, v.status].every(str);
 const activity = (v: unknown) =>
   object(v) && [v.kind, v.text, v.by, v.at].every(str);
+const geographicEvidence = (v: unknown) =>
+  object(v) &&
+  [v.dimension, v.excerpt, v.verification, v.provenance].every(str) &&
+  (v.place === null || (object(v.place) && str(v.place.label))) &&
+  (v.superseded === undefined || typeof v.superseded === "boolean");
+const geography = (v: unknown) =>
+  object(v) &&
+  [v.status, v.reason].every(str) &&
+  (v.market === undefined || nullable(v.market)) &&
+  (v.dimension === undefined || nullable(v.dimension)) &&
+  (v.policy_revision === undefined || count(v.policy_revision)) &&
+  (v.evidence === undefined || array(v.evidence, geographicEvidence));
 const httpUrl = (v: unknown) => {
   if (v === null) return true;
   if (!str(v)) return false;
@@ -96,6 +123,7 @@ export function parseCrm(
       !nullable(row.followup_at) ||
       (row.recorded_location !== undefined &&
         !nullable(row.recorded_location)) ||
+      (row.geography !== undefined && !geography(row.geography)) ||
       !object(row.qualification) ||
       !Object.values(row.qualification).every(
         (v) => str(v) || typeof v === "number",

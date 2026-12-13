@@ -18,7 +18,7 @@ Phase 4B.2.3 consolidated multi-company administration and the persistent local 
 | --- | --- |
 | 4B.2.4 | Notification and Telegram isolation, discovery write authorization, admin races, central AI grants and feed egress. Preserve Gates A and B. |
 | 4B.3A | Company geographic profiles, onboarding, autocomplete, suggestions, geographic rules and location permission. |
-| 4B.3B | Location evidence, validation and qualification with policy revision checks. |
+| 4B.3B | Location evidence, validation, qualification, lead-level corrections and policy revision checks. Requires focused independent review before rollout. |
 | 4B.3C | Discovery, geography and approval command centre. |
 | 4C | Operator AI and geographic provider management, usage, budgets and renewals. |
 | 4C.1 | Versioned packages, company subscriptions, entitlements, quotas and expiry. |

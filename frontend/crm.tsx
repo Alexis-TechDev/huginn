@@ -161,6 +161,7 @@ function Filters({
         Sort
         <select name="sort" defaultValue={values.get("sort") || "recent"}>
           <option value="recent">Newest</option>
+          <option value="geography">Geographic relevance</option>
           <option value="oldest">Oldest</option>
           <option value="score">Highest score</option>
           <option value="updated">Recently updated</option>
@@ -204,6 +205,30 @@ function LeadProfile({
   }
   return (
     <div className="crm-profile">
+      <Card className="crm-section">
+        <h2>Geographic assessment</h2>
+        <p>
+          {lead.geography ? display(lead.geography.status) : "Unknown"} ·{" "}
+          {lead.geography?.reason ?? "No geographic assessment is recorded."}
+        </p>
+        {lead.geography?.market && (
+          <p>
+            {lead.geography.market} ·{" "}
+            {display(lead.geography.dimension ?? "location")} · Policy revision{" "}
+            {lead.geography.policy_revision}
+          </p>
+        )}
+        {lead.geography?.evidence?.map((fact, index) => (
+          <p key={index}>
+            {display(fact.dimension)} · {fact.place?.label ?? fact.excerpt} ·{" "}
+            {display(fact.verification)} · {display(fact.provenance)}
+            {fact.superseded && " · Superseded"}
+          </p>
+        ))}
+        <a href={lead.legacy_path}>
+          Open lead details to review geographic evidence
+        </a>
+      </Card>
       <Card className="crm-section">
         <h2>{title(lead)}</h2>
         <p>

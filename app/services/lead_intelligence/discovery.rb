@@ -1,23 +1,31 @@
 module LeadIntelligence
   class Discovery
+    def self.capture_policy(user:, business:)
+      return unless User.find_by(id: user.id)&.active_for_authentication?
+
+      membership = WorkspaceLeads.membership(user, business)
+      [membership, GeographicAssessment.capture(membership.business)] if membership&.can_manage_sources?
+    end
+
     def self.ingest(user:, source:, payload:, business: nil, filters: nil, facebook: nil,
-                    feed: nil, agent: nil, upstream: nil)
+                    feed: nil, agent: nil, upstream: nil, scan_policy: nil)
       return :irrelevant unless User.find_by(id: user.id)&.active_for_authentication?
 
       conversation = Conversation.new(payload)
       return :filtered if filters && !filters.accepts?(conversation)
       allowed = Business.where(active: true, key: business || Lead::BUSINESSES)
       memberships = user.lead_intelligence_memberships.where(business: allowed).includes(:business).index_by { |membership| membership.business.key }
+      if scan_policy
+        initial, = scan_policy
+        current = memberships[initial.business.key]
+        return :irrelevant unless current&.id == initial.id && current.updated_at == initial.updated_at &&
+          current.business.updated_at == initial.business.updated_at
+      end
       businesses = memberships.keys
       return :irrelevant if businesses.empty?
+      policies = scan_policy ? {business => scan_policy.last} :
+        memberships.transform_values { |membership| GeographicAssessment.capture(membership.business) }
 
-      leads = user.lead_intelligence_leads
-      fingerprints = conversation.fingerprints_for(business)
-      candidates = business.to_s.start_with?('client_') ? leads.where(business: business) : leads.where(business: Lead::BUSINESSES)
-      duplicate = lambda do
-        candidates.exists?(fingerprint: fingerprints) ||
-          (facebook && candidates.where("analysis_details -> 'facebook' ->> 'object_id' = ?", facebook.fetch('object_id')).exists?)
-      end
       classification = if filters
                          Classifier.call(conversation, businesses: businesses, filters: filters)
                        else
@@ -27,8 +35,15 @@ module LeadIntelligence
 
       key = classification.fetch(:business)
       expected = memberships.fetch(key)
+      policy = policies.fetch(key)
+      geo = GeographicAssessment.new.call(conversation, classification, policy)
+      return :irrelevant unless geo.accepted?
+
+      leads = user.lead_intelligence_leads.where(business: key)
+      fingerprints = conversation.fingerprints_for(key)
       source_authorized = lambda do
-        authorized?(user, expected, feed: feed, agent: agent, upstream: upstream)
+        authorized?(user, expected, feed: feed, agent: agent, upstream: upstream) &&
+          GeographicAssessment.current?(expected.business, policy)
       end
 
       analysis = ProviderAnalysis.call(conversation, classification, [])
@@ -38,9 +53,10 @@ module LeadIntelligence
       analysis[:analysis_details]['facebook'] = facebook if facebook
       lead = Lead.transaction do
         next :irrelevant unless source_authorized.call
-        next if duplicate.call
+        next if leads.exists?(fingerprint: fingerprints) ||
+          (facebook && leads.where("analysis_details -> 'facebook' ->> 'object_id' = ?", facebook.fetch('object_id')).exists?)
 
-        leads.create!(analysis.merge(
+        created = leads.create!(analysis.merge(
           source: source.to_s.first(100),
           source_url: conversation.url,
           fingerprint: fingerprints.first,
@@ -51,6 +67,8 @@ module LeadIntelligence
           source_published_at: conversation.published_at,
           priority: priority
         ))
+        GeographicDecision.record!(created, geo, origin: 'discovery')
+        created
       end
       return :irrelevant if lead == :irrelevant
       return :duplicate unless lead
@@ -76,6 +94,8 @@ module LeadIntelligence
         end
       end
       :created
+    rescue GeographicLookup::Unavailable
+      :irrelevant
     end
 
     def self.enrich(user, key, conversation, classification)
@@ -88,7 +108,8 @@ module LeadIntelligence
     def self.authorized?(user, expected, feed:, agent:, upstream:)
       key = expected.business.key
       membership = WorkspaceLeads.membership(user, key, lock: true)
-      return false unless membership&.id == expected.id && membership.business.reload.updated_at == expected.business.updated_at &&
+      return false unless membership&.id == expected.id && membership.updated_at == expected.updated_at &&
+        membership.business.reload.updated_at == expected.business.updated_at &&
         User.lock.find_by(id: user.id)&.active_for_authentication?
 
       if feed

@@ -1,4 +1,14 @@
 # Isolated transport fixtures. All test accounts, agents, leads and receipts roll back.
+db = ActiveRecord::Base.connection_db_config
+abort 'Use disposable PostgreSQL' unless db.database == 'dfs1b_checks' && db.adapter == 'postgresql' &&
+  db.configuration_hash[:host] == 'dfs423-test-pg'
+
+Net::HTTP.prepend(Module.new do
+  def start(*)
+    raise 'Unexpected outbound HTTP in customer source verification'
+  end
+end)
+
 %w[LEAD_TELEGRAM_BOT_TOKEN LEAD_ALERT_EMAIL LEAD_ALERT_EMAIL_DEVFORGE LEAD_ALERT_EMAIL_PROPERTIES].each { |key| ENV.delete(key) }
 ActiveRecord::Base.transaction do
   name = "source_#{SecureRandom.hex(5)}"
@@ -24,6 +34,7 @@ ActiveRecord::Base.transaction do
   agent.check
   raise 'Failure masked' unless !agent.working? && agent.memory['last_success']==success && agent.memory['error']=='HTTP 429'
   agent.options = agent.options.merge('platform'=>'facebook_page','page_id'=>'123')
+  agent.save!
   agent.check
   raise 'Missing credentials masked' unless agent.memory['error']=='Page ID or token missing'
   user.user_credentials.create!(credential_name:agent.credential_name,credential_value:'fixture-only')
@@ -41,8 +52,9 @@ ActiveRecord::Base.transaction do
   agent.options = agent.options.merge('platform'=>'facebook_comments','locations'=>[])
   link = 'https://www.facebook.com/test/posts/789'
   row = {'id'=>'789_11','from'=>{'id'=>'611','name'=>'Fixture'},'created_time'=>Time.current.iso8601,
-         'message'=>'Can anyone recommend someone who can put my business online?', 'permalink_url'=>link+'?comment_id=11','comment_count'=>1}
-  reply = row.merge('id'=>'789_12','message'=>'My current developer disappeared and my store is broken.',
+         'message'=>'Can anyone recommend someone who can put my business online? Our business is based in Lagos City.',
+         'permalink_url'=>link+'?comment_id=11','comment_count'=>1}
+  reply = row.merge('id'=>'789_12','message'=>'My current developer disappeared and my store is broken. Our business is based in Lagos City.',
                     'permalink_url'=>link+'?reply_comment_id=12')
   agent.define_singleton_method(:get_json) do |url, *_|
     case url.split('/').last(2)
@@ -54,19 +66,25 @@ ActiveRecord::Base.transaction do
       {'id'=>'123'}
     end
   end
-  ENV['LEAD_TELEGRAM_BOT_TOKEN'] = 'fixture-only'
-  ENV['LEAD_TELEGRAM_CHAT_ID_DEVFORGE'] = 'fixture-only'
+  raise 'Unverified comments can be enabled' if agent.valid?
+  agent.verify_facebook_comments!
+  raise 'Verified comments cannot be enabled' unless agent.valid?
+  agent.save!
   messages = []
-  LeadIntelligence::Alerts.define_singleton_method(:telegram) { |message, chat_id:| messages << message }
+  LeadIntelligence::CompanyTelegram.define_singleton_method(:snapshot) do |company, event, reviewer_id:|
+    :fixture if company == business && event == 'lead_alert' && reviewer_id == user.id
+  end
+  LeadIntelligence::CompanyTelegram.define_singleton_method(:deliver) do |lead:, event:, snapshot:|
+    raise 'Unexpected notification' unless event == 'lead_alert' && snapshot == :fixture
+
+    messages << LeadIntelligence::Alerts.message(lead)
+  end
   agent.check
   raise 'Missing fixture Telegram alerts' unless messages.size == 2 && messages.all? { |m| m.include?(link) && m.include?('/lead_intelligence/') }
   raise "Comment and reply qualification: #{agent.memory['counts']}" unless agent.memory['counts'].slice('qualified','rejected')=={'qualified'=>2,'rejected'=>2}
   saved = user.lead_intelligence_leads.find_by!(source_url:reply['permalink_url'])
   raise 'Reply context lost' unless saved.analysis_details.dig('facebook','parent_comment_id')=='789_11' && saved.intent=='website maintenance'
   alerts_before = LeadIntelligence::AlertDelivery.count
-  raise 'Unverified comments can be enabled' if agent.valid?
-  agent.verify_facebook_comments!
-  raise 'Verified comments cannot be enabled' unless agent.valid?
   row['permalink_url'] += '&alias=1'
   agent.check
   raise 'Replay changed CRM or alerts' unless agent.memory['counts']['duplicates']==2 && LeadIntelligence::AlertDelivery.count==alerts_before && messages.size==2

@@ -1,5 +1,9 @@
 # Progress
 
+## Phase 4B.3B · Geographic discovery enforcement
+
+The local candidate connects company geography to discovery, intake, enrichment and re-analysis. The [Phase 4B.3B report](PHASE_4B3B_GEOGRAPHIC_DISCOVERY_REPORT.md) records the disposable verification status and rollout requirements. Discovery history and command centre work remain deferred.
+
 ## Phase 4B.3A · Geographic Intelligence foundation
 
 Company onboarding and the V2 workspace expose a versioned, company-scoped targeting policy. Administrators can search the offline place catalogue, review nearby recommendations, configure inclusions and exclusions, and preview a temporary device-based radius without transmitting device coordinates. The [geographic architecture](GEOGRAPHIC_INTELLIGENCE.md) documents the policy, additive migration and provider boundary. Geographic discovery and qualification remain in Phase 4B.3B.

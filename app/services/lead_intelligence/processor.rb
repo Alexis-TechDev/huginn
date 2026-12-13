@@ -13,10 +13,11 @@ module LeadIntelligence
       raise ArgumentError, 'No qualified request for this business' unless %i[created duplicate].include?(result)
       user.lead_intelligence_leads.where(business:business).find_by!(fingerprint: conversation.fingerprints_for(business))
     end
-    def self.analysis_attributes(lead)
+    def self.analysis_input(lead)
       conversation = Conversation.new(url: lead.source_url, title: lead.title, content: lead.content, location: lead.location)
-      rules = Classifier.call(conversation, businesses: [lead.business]) ||
-        { business: lead.business, score: 0, intent: 'unclear', ai_explanation: 'No current qualifying customer request.', response_draft: '' }
+      [conversation, Classifier.call(conversation, businesses: [lead.business])]
+    end
+    def self.analysis_attributes(lead, conversation, rules)
       managed = AiManagement.new(actor: lead.user, business: lead.business)
       result = managed.analyze!(conversation, rules) || ProviderAnalysis.call(conversation, rules, [])
       details = result.fetch(:analysis_details).merge(lead.analysis_details.slice('facebook'))

@@ -1,6 +1,24 @@
 # Geographic Intelligence
 
-Phase 4B.3A introduces geographic targeting configuration. Authorized company owners, company administrators and active system administrators can open Geographic targeting from their workspace or company administration. Company registration can continue into geography after the company and its initial Owner membership commit. Phase 4B.3B applies these settings during discovery and qualification. Phase 4B.3C exposes review and discovery history.
+Phase 4B.3A introduces geographic targeting configuration. Authorized company owners, company administrators and active system administrators can open Geographic targeting from their workspace or company administration. Company registration can continue into geography after the company and its initial Owner membership commit. Phase 4B.3B applies these settings during discovery and qualification and exposes the latest decision on the lead profile. Broader discovery history remains scheduled for Phase 4B.3C.
+
+## Phase 4B.3B policy evaluation
+
+Commercial classification checks buyer or service intent before geographic evaluation. The evaluator uses original named-place statements and source metadata. It records residence, business location, original post location, requested service, property, purchase and delivery destinations separately. Remote service requires an explicit statement. For property leads, purchase destination takes precedence over property location. For other requests, the order is service destination, delivery destination, business location, residence and post location. An explicit exclusion in the relevant dimension takes precedence over an inclusion. Unclear exclusions require review. Conflicting peer locations require review, while a child and its administrative ancestor are compatible.
+
+| Coverage | Qualification |
+| --- | --- |
+| Selected | An explicit location matches an enabled primary or secondary rule. A directly approved nearby place participates as its own rule. |
+| Nationwide | The configured catalogue country and its known descendants qualify, with optional in-country targeting priorities. |
+| International | Recorded policies qualify eligible places in explicitly selected markets, including selections across borders. The built-in DevForge default also accepts explicitly located international opportunities as secondary, after Nigeria and explicit remote service. |
+| Global | A supported location outside explicit inclusions can qualify as secondary. Exclusions still apply and unresolved locations need review. |
+| Remote only | The original request must explicitly support remote service and clear applicable exclusions. Other modes may also allow remote service where there is no unresolved or incompatible local delivery requirement. |
+
+Strict matching requires explicit evidence at the relevant location. Flexible matching can use a recognized source metadata location when it is the applicable dimension, within the configured geography. Canonical administrative containment uses the offline catalogue parent relationships. No recommendation automatically adds a market. Radius rules compare catalogue reference points using great-circle distance with an inclusive edge. Missing points or uncertain containment remain unresolved. Manually named areas require corroboration by a recognized catalogue place and context.
+
+Lead detail shows the decision reason, evidence provenance, market and policy revision. Its separate geography sort uses primary, secondary and remote ranks. Geographic rank does not change commercial score, contact readiness, or outreach eligibility. The workspace shows unknown for historical leads without evidence. An authorized company manager with lead access can append a correction against the current lead version. Corrections preserve original source text, prior decisions, drafts, approvals and company policy.
+
+The [Phase 4B.3B report](PHASE_4B3B_GEOGRAPHIC_DISCOVERY_REPORT.md) lists enforced entry points and verification evidence.
 
 ## Phase 4B.3A contract
 

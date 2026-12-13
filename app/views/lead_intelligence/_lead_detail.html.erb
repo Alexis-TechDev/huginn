@@ -18,6 +18,26 @@
       <%= button_to 'Re-analyze', analyze_lead_intelligence_path(lead, business: lead.business), params: { version: lead.crm_version } %>
     <% end %>
   </section>
+  <section class="panel">
+    <% geography = LeadIntelligence::GeographicDecision.summary(lead) %>
+    <h2>Geographic assessment · <%= geography['status'].humanize %></h2>
+    <p><%= geography['reason'] %></p>
+    <% if geography['market'] %><p><%= geography['market'] %> · <%= geography['dimension']&.humanize %> · Policy revision <%= geography['policy_revision'] %></p><% end %>
+    <% Array(geography['evidence']).each do |fact| %>
+      <p><strong><%= fact['dimension'].humanize %></strong> · <%= fact['place']&.fetch('label', nil) || fact['excerpt'] %>
+        · <%= fact['verification'].humanize %> · <%= fact['provenance'].humanize %><%= ' · Superseded' if fact['superseded'] %></p>
+    <% end %>
+    <% if @manageable.include?(lead.business) %>
+      <%= form_with url: correct_geography_lead_intelligence_path(lead, business: lead.business), scope: :geographic_review, local: true do |f| %>
+        <%= f.hidden_field :version, value: lead.crm_version %>
+        <%= f.label :dimension, 'Evidence dimension' %>
+        <%= f.select :dimension, LeadIntelligence::GeographicAssessment::DIMENSIONS.map { |dimension| [dimension.humanize, dimension] } %>
+        <%= f.label :place_id, 'Corrected catalogue location' %>
+        <%= f.select :place_id, LeadIntelligence::GeographicLookup.new.review_places.map { |place| ["#{place['label']} · #{place['kind'].humanize}", place['id']] }, {include_blank: 'Choose a location'}, required: true %>
+        <%= f.submit 'Save geographic correction' %>
+      <% end %>
+    <% end %>
+  </section>
   <section class="panel detail-request">
     <h2>Customer request</h2><p class="copy"><%= lead.content %></p>
     <%= link_to 'Open original source ↗',lead.source_url,target:'_blank',rel:'noopener noreferrer' %>

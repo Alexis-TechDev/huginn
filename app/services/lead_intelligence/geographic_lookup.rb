@@ -29,6 +29,42 @@ module LeadIntelligence
         place(entry) if entry
       end
 
+      # Resolve a location phrase beginning with a known name. Use the common
+      # administrative area for an unqualified city/LGA name shared by both.
+      def recognize(text)
+        name, *qualifiers = text.split(',', 4).map { |part| normalize(part) }
+        return if name.blank?
+
+        matches = ENTRIES.values.flat_map do |entry|
+          names = [entry.fetch('name'), *entry.fetch('aliases', [])].map { |value| normalize(value) }
+          names.filter_map do |candidate|
+            [entry, candidate] if name == candidate || name.start_with?("#{candidate} ")
+          end
+        end
+        longest = matches.map { |_, alias_name| alias_name.length }.max
+        longest_matches = matches.select { |_, alias_name| alias_name.length == longest }
+        entries = longest_matches.map(&:first).uniq
+        return if entries.empty?
+
+        suffix = name.delete_prefix(longest_matches.first.last).strip
+        kind = suffix.split.first
+        entries = entries.select { |entry| entry['kind'] == kind } if KINDS.include?(kind)
+        qualifiers = qualifiers.filter_map do |part|
+          matches = ENTRIES.values.select do |entry|
+            ([entry['name']] + entry.fetch('aliases', [])).any? { |value| normalize(value) == part }
+          end
+          matches.presence
+        end
+        entries = entries.select do |entry|
+          qualifiers.all? { |matches| ([entry, *ancestors(entry)] & matches).any? }
+        end
+        return place(entries.first) if entries.one?
+        return if entries.empty?
+
+        common = entries.map { |entry| [entry, *ancestors(entry)] }.reduce(:&)
+        place(common.first) if common.any?
+      end
+
       def nearby(id)
         selected = find(id)
         return unless selected
@@ -46,6 +82,10 @@ module LeadIntelligence
         ENTRIES.values.filter_map do |entry|
           place(entry).merge('point' => entry['point']) if entry['point']
         end
+      end
+
+      def review_places
+        ENTRIES.values.first(100).map { |entry| place(entry) }
       end
 
       private
@@ -92,8 +132,18 @@ module LeadIntelligence
       bounded { @provider.find(id) }
     end
 
+    def recognize(text)
+      bounded { @provider.recognize(text) } if text.is_a?(String) && text.bytesize <= 300
+    end
+
     def reference_points
       bounded { @provider.reference_points }
+    end
+
+    def review_places
+      bounded { @provider.review_places }
+    rescue Unavailable
+      []
     end
 
     private

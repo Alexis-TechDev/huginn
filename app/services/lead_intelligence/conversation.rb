@@ -4,6 +4,8 @@ require 'uri'
 module LeadIntelligence
   class Conversation
     class Invalid < ArgumentError; end
+    COORDINATE_PAIR = /(?<![\d.])-?\d{1,3}\.\d{3,}\s*[,;]\s*-?\d{1,3}\.\d{3,}(?![\d.])/
+    COORDINATE_KEY = /\A(?:lat|latitude|lon|lng|longitude|coordinates|device_location)\z/i
 
     attr_reader :url, :canonical_url, :title, :content, :author, :published_at, :language, :location
 
@@ -14,10 +16,12 @@ module LeadIntelligence
       unless parsed.is_a?(URI::HTTP) && parsed.host.present? && !parsed.userinfo && @url.length <= 2048
         raise Invalid, 'A public HTTP(S) conversation URL is required'
       end
+      raise Invalid, 'The source URL must not carry coordinates' if URI::DEFAULT_PARSER.unescape(@url).match?(COORDINATE_PAIR)
 
       parsed.fragment = nil
       if parsed.query
         params = URI.decode_www_form(parsed.query)
+        raise Invalid, 'The source URL must not carry coordinates' if params.any? { |key, _| key.match?(COORDINATE_KEY) }
         retained = params.reject { |key, _| key.match?(/\Autm_|\A(?:fbclid|gclid)\z/i) }
         parsed.query = retained.empty? ? nil : URI.encode_www_form(retained)
       end
@@ -43,9 +47,10 @@ module LeadIntelligence
     end
 
     def fingerprints_for(business)
-      return [Digest::SHA256.hexdigest([business, canonical_url].join(':'))] if business.to_s.start_with?('client_')
+      scoped = Digest::SHA256.hexdigest([business, canonical_url].join(':'))
+      return [scoped] if business.to_s.start_with?('client_')
 
-      [fingerprint, *legacy_fingerprints]
+      [scoped, fingerprint, *legacy_fingerprints].uniq
     end
 
     def matches_host?(host)
@@ -61,7 +66,7 @@ module LeadIntelligence
     private
 
     def plain_text(value, limit)
-      Loofah.fragment(value.to_s.first(limit * 3)).scrub!(:prune).to_text.squish.first(limit)
+      Loofah.fragment(value.to_s.first(limit * 3)).scrub!(:prune).to_text.squish.gsub(COORDINATE_PAIR, '[coordinates omitted]').first(limit)
     end
   end
 end

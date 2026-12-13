@@ -1,5 +1,7 @@
 # Security and compliance
 
+Geographic configuration authority does not grant access to private leads. Reading or correcting lead evidence requires active membership plus existing ownership or assigned-reviewer access. A correction also requires a company management role and the current lead version. Discovery and re-analysis lock the business, membership and account before any referenced source or lead. Source locks precede the lead in enrichment. Recheck the geographic policy revision while holding the business lock. Provider and geographic computation execute outside write locks. Keep device coordinates in browser memory. Geographic decisions never authorize communication.
+
 For security-sensitive company writes, acquire business and relevant membership locks before a lead lock. Revalidate account state and referenced source/configuration under the applicable transaction. Grant requests lock the business and then actor and recipient accounts in ID order. AI reservations use the company policy lock. Telegram comparisons and provider qualification authorize before the network call and recheck applicable state before persistence. Network operations never execute with database row locks held. See [Telegram](TELEGRAM_INTEGRATION.md), [AI grants](AI_RESOURCE_MANAGEMENT.md) and [signed settlement](COMMERCIAL_ARCHITECTURE.md).
 
 ## Communication control lock order

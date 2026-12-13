@@ -1,5 +1,7 @@
 # Database foundation and proposed extensions
 
+Migration `20261213000005` adds `lead_intelligence_geographic_decisions`. A composite foreign key enforces the lead and business pair. Each entry records the policy revision, source URL, origin, optional reviewer, decision and evidence as JSONB, and creation time. Lead deletion removes its geographic history and account deletion nullifies the actor reference. Discovery, review and re-analysis append records within their existing lead transactions. Existing leads are left unclassified until assessed. Earlier security migrations remain required.
+
 ## Phase 4B.2.4 additions
 
 Additive PostgreSQL migrations introduce company Telegram integrations, authorized destinations, redacted configuration audits and centrally issued AI provider grants. The migrations leave existing company profiles, agents, credentials and configurations in place. Telegram tokens are encrypted with a company-specific purpose. PostgreSQL enforces one integration per business, unique verified bot IDs and distinct authorized chat IDs. AI grants reference the company policy and a single operator-owned provider resource. Existing AI policy and request tables retain accounting ownership.

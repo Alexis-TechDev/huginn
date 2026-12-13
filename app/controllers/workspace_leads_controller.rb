@@ -4,7 +4,15 @@ class WorkspaceLeadsController < ApplicationController
   DESTINATIONS = STAGES.values.map { |_label, statuses| statuses.first }.freeze
   SORTS = {
     'recent' => { created_at: :desc, id: :desc }, 'oldest' => { created_at: :asc, id: :asc },
-    'score' => { score: :desc, id: :desc }, 'updated' => { updated_at: :desc, id: :desc }
+    'score' => { score: :desc, id: :desc }, 'updated' => { updated_at: :desc, id: :desc },
+    'geography' => [Arel.sql(<<~SQL.squish), {score: :desc, id: :desc}]
+      COALESCE((SELECT CASE geographic.decision->>'status'
+        WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 WHEN 'remote' THEN 2
+        WHEN 'excluded' THEN 4 WHEN 'outside' THEN 4 ELSE 3 END
+        FROM lead_intelligence_geographic_decisions geographic
+        WHERE geographic.lead_id = lead_intelligence_leads.id AND geographic.business = lead_intelligence_leads.business
+        ORDER BY geographic.id DESC LIMIT 1), 3)
+    SQL
   }.freeze
   PER_PAGE = 20
   BOARD_PREVIEW = 8
@@ -126,6 +134,7 @@ class WorkspaceLeadsController < ApplicationController
     end
     { business: business, lead: summary(lead).merge(
       source_url: public_url(lead.source_url), evidence: lead.content, intent: lead.intent,
+      geography: LeadIntelligence::GeographicDecision.summary(lead),
       qualification: facts, recorded_location: lead.location.presence, owner: lead.user.username, reviewer: lead.assigned_reviewer.username,
       followup_at: lead.next_follow_up_at&.iso8601, activity: activity, stages: stage_options,
       legacy_path: lead_intelligence_path(lead, business: business)

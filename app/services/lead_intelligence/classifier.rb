@@ -100,20 +100,6 @@ module LeadIntelligence
                 else
                   35
                 end
-        if !client && filters.preferred_location?(conversation)
-          geography = [conversation.location, text].compact.join(' ')
-          score += if business == 'devforge' && geography.match?(/\b(?:lagos|abuja|port harcourt|rivers state)\b/i)
-                     10
-                   elsif business == 'devforge'
-                     8
-                   elsif geography.match?(/\bport harcourt\b/i)
-                     10
-                   elsif geography.match?(/\brivers state\b/i)
-                     8
-                   else
-                     4
-                   end
-        end
         return {
           business: business, intent: service, score: score,
           ai_explanation: 'Rules detected an explicit request.',
