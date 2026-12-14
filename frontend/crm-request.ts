@@ -12,6 +12,14 @@ export type Lead = {
 };
 export type Stage = { key: string; label: string; status: string };
 type Activity = { kind: string; text: string; by: string; at: string };
+type GeographicCorrection = {
+  dimension: string;
+  place: { label: string };
+  reason: string;
+  observed_at: string;
+  policy_revision: number;
+};
+
 export type Detail = Lead & {
   source_url: string | null;
   evidence: string;
@@ -28,16 +36,13 @@ export type Detail = Lead & {
       dimension: string;
       place: { label: string } | null;
       excerpt: string;
+      context?: string;
+      stance?: string;
       verification: string;
       provenance: string;
     }[];
-    reviewer_correction?: {
-      dimension: string;
-      place: { label: string };
-      reason: string;
-      observed_at: string;
-      policy_revision: number;
-    } | null;
+    reviewer_correction?: GeographicCorrection | null;
+    reviewer_interpretations?: GeographicCorrection[];
   };
   owner: string;
   reviewer: string;
@@ -84,6 +89,8 @@ const activity = (v: unknown) =>
 const geographicEvidence = (v: unknown) =>
   object(v) &&
   [v.dimension, v.excerpt, v.verification, v.provenance].every(str) &&
+  (v.context === undefined || str(v.context)) &&
+  (v.stance === undefined || str(v.stance)) &&
   (v.place === null || (object(v.place) && str(v.place.label)));
 const geographicCorrection = (v: unknown) =>
   object(v) &&
@@ -98,6 +105,8 @@ const geography = (v: unknown) =>
   (v.dimension === undefined || nullable(v.dimension)) &&
   (v.policy_revision === undefined || count(v.policy_revision)) &&
   (v.evidence === undefined || array(v.evidence, geographicEvidence)) &&
+  (v.reviewer_interpretations === undefined ||
+    array(v.reviewer_interpretations, geographicCorrection)) &&
   (v.reviewer_correction == null ||
     geographicCorrection(v.reviewer_correction));
 const httpUrl = (v: unknown) => {

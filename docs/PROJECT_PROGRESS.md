@@ -1,5 +1,10 @@
 # Progress
 
+## Phase 4B.3B.2 semantic geographic qualification
+
+The corrective candidate introduces structured geographic claims, dimension-aware destination checks and cumulative attributed reviewer interpretations. Re-assessment preserves source observation time, and legacy overrides surface as review-required. Independent review remains the gate for publication and Phase 4B.3C. See the [semantic security report](PHASE_4B3B2_SEMANTIC_GEOGRAPHIC_SECURITY_REPORT.md).
+
+
 ## Phase 4B.3B.1 · Geographic qualification corrections
 
 The corrective checkpoint evaluates exclusions across applicable source dimensions, separates remote delivery countries from local markets, and records reviewer interpretations independently of source claims. See the [follow-up report](PHASE_4B3B1_GEOGRAPHIC_SECURITY_REPORT.md) for verification and review scope.

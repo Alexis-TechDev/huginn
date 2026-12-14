@@ -220,18 +220,23 @@ function LeadProfile({
         )}
         {lead.geography?.evidence?.map((fact, index) => (
           <p key={index}>
-            {display(fact.dimension)} · {fact.place?.label ?? fact.excerpt} ·{" "}
+            {display(fact.dimension)} ·{" "}
+            {fact.context ?? fact.place?.label ?? fact.excerpt} ·{" "}
             {display(fact.verification)} · {display(fact.provenance)}
           </p>
         ))}
-        {lead.geography?.reviewer_correction && (
-          <p>
-            Reviewer interpretation ·{" "}
-            {lead.geography.reviewer_correction.place.label} ·{" "}
-            {lead.geography.reviewer_correction.reason} · Policy revision{" "}
-            {lead.geography.reviewer_correction.policy_revision}
+        {(
+          lead.geography?.reviewer_interpretations ??
+          (lead.geography?.reviewer_correction
+            ? [lead.geography.reviewer_correction]
+            : [])
+        ).map((correction) => (
+          <p key={correction.dimension}>
+            Reviewer interpretation � {display(correction.dimension)} �{" "}
+            {correction.place.label} � {correction.reason} � Policy revision{" "}
+            {correction.policy_revision}
           </p>
-        )}
+        ))}
         <a href={lead.legacy_path}>
           Open lead details to review geographic evidence
         </a>

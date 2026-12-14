@@ -204,19 +204,21 @@ class LeadIntelligenceController < ApplicationController
   def analyze
     version = params[:version]
     snapshot = nil
-    correction = nil
+    corrections = previous_evidence = nil
     result = LeadIntelligence::Lead.transaction do
       lock_crm_lead!(owner_only: true, check_account: true)
       next :invalid unless canonical_crm_version?(version)
       next :stale unless version == @lead.crm_version
       snapshot = LeadIntelligence::GeographicAssessment.capture(@lead.business_record)
-      correction = LeadIntelligence::GeographicDecision.correction(@lead)
+      corrections = LeadIntelligence::GeographicDecision.corrections(@lead)
+      previous_evidence = LeadIntelligence::GeographicDecision.original_evidence(@lead)
     end
     return crm_edit_error('Reload the lead before running analysis.', :unprocessable_entity) if result == :invalid
     return analysis_conflict if result == :stale
 
     conversation, classification = LeadIntelligence::Processor.analysis_input(@lead)
-    assessment = LeadIntelligence::GeographicAssessment.new.call(conversation, classification, snapshot, correction: correction)
+    assessment = LeadIntelligence::GeographicAssessment.new.call(conversation, classification, snapshot,
+      corrections: corrections, previous_evidence: previous_evidence)
     attributes = begin
       LeadIntelligence::Processor.analysis_attributes(@lead, conversation, classification) if assessment.accepted?
     rescue LeadIntelligence::ProviderAnalysis::Unavailable
@@ -265,11 +267,15 @@ class LeadIntelligenceController < ApplicationController
       LeadIntelligence::GeographicAssessment::DIMENSIONS.include?(fields[:dimension]) &&
       reason.is_a?(String) && reason.bytesize <= 500 && reason.squish.length >= 10 &&
       !reason.match?(LeadIntelligence::Conversation::COORDINATE_PAIR)
+    corrections = previous_evidence = nil
     snapshot = LeadIntelligence::Lead.transaction do
       lock_crm_lead!(manage: true, check_account: true)
       next :invalid unless valid
+      next unless @lead.crm_version == fields[:version]
 
-      LeadIntelligence::GeographicAssessment.capture(@lead.business_record) if @lead.crm_version == fields[:version]
+      corrections = LeadIntelligence::GeographicDecision.corrections(@lead)
+      previous_evidence = LeadIntelligence::GeographicDecision.original_evidence(@lead)
+      LeadIntelligence::GeographicAssessment.capture(@lead.business_record)
     end
     if snapshot == :invalid
       return crm_edit_error('Choose a location and dimension and explain the correction without coordinates.', :unprocessable_entity)
@@ -280,10 +286,13 @@ class LeadIntelligenceController < ApplicationController
     return crm_edit_error('Choose a location from the offline catalogue.', :unprocessable_entity) unless place
 
     evaluator = LeadIntelligence::GeographicAssessment.new
+    superseded = corrections.find { |item| item['dimension'] == fields[:dimension] }
     correction = evaluator.reviewer_correction(dimension: fields[:dimension], place: place, source_url: @lead.source_url,
-      revision: snapshot.revision, lead_version: fields[:version], reason: reason.squish)
+      revision: snapshot.revision, lead_version: fields[:version], reason: reason.squish,
+      supersedes: superseded&.fetch('decision_id'))
     conversation, classification = LeadIntelligence::Processor.analysis_input(@lead)
-    assessment = evaluator.call(conversation, classification, snapshot, correction: correction)
+    assessment = evaluator.call(conversation, classification, snapshot, correction: correction,
+      corrections: corrections, previous_evidence: previous_evidence)
     unless assessment.decision['reviewer_correction']
       return crm_edit_error('Choose a dimension recorded in the original source.', :unprocessable_entity)
     end

@@ -2,6 +2,9 @@
 
 Discovery runs commercial classification followed by deterministic [geographic assessment](GEOGRAPHIC_INTELLIGENCE.md). Feed and customer scans capture their company targeting revision before collecting candidates. The shared intake checks the revision and source authorization again in the write transaction. Company policy and lead access remain separate. Future entitlement checks can enter at the company admission and persistence boundaries without changing the evidence evaluator.
 
+Phase 4B.3B.2 separates the bounded language interpreter from catalogue resolution, commercial classification and policy evaluation. Its claim interface carries the asserted dimension, candidate phrase, source context and stance. A future advisory interpreter would need company-scoped authorization and validated evidence drawn from the exact source. Rails owns qualification, persistence and communication authorization. The current adapter is deterministic and local. Reviewer events are stored separately from source facts and reapplied by dimension after the existing lead and policy checks.
+
+
 ## Commercial multi-company programme
 
 Rails and PostgreSQL remain the system of record. Shared operator AI and geography services execute only with company authorization and usage accounting. Company Telegram, external accounts, geographic policies, private memory, Academy and Sellbird remain scoped. The subscription authority and verified-payment settlement are planned inside Rails. See the [blueprint](MASTER_BLUEPRINT.md) and [implementation sequence](DEVELOPMENT_ROADMAP.md).

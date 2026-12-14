@@ -24,10 +24,10 @@
     <p><%= geography['reason'] %></p>
     <% if geography['market'] %><p><%= geography['market'] %> · <%= geography['dimension']&.humanize %> · Policy revision <%= geography['policy_revision'] %></p><% end %>
     <% Array(geography['evidence']).each do |fact| %>
-      <p><strong><%= fact['dimension'].humanize %></strong> · <%= fact['place']&.fetch('label', nil) || fact['excerpt'] %>
-        · <%= fact['verification'].humanize %> · <%= fact['provenance'].humanize %></p>
+      <p><strong><%= fact['dimension'].humanize %></strong> · <%= fact['context'] || fact['excerpt'] %>
+        · <%= fact['stance']&.humanize %> · <%= fact['verification'].humanize %> · <%= fact['provenance'].humanize %></p>
     <% end %>
-    <% if (correction = geography['reviewer_correction']) %>
+    <% Array(geography['reviewer_interpretations']).each do |correction| %>
       <p><strong>Reviewer interpretation</strong> · <%= correction['dimension'].humanize %> · <%= correction.dig('place', 'label') %></p>
       <p><%= correction['reason'] %> · <%= correction['observed_at'] %> · Policy revision <%= correction['policy_revision'] %></p>
     <% end %>

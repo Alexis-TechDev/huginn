@@ -19,11 +19,35 @@ module LeadIntelligence
         status = {'verified' => 'explicit_claim', 'inferred' => 'inferred_metadata'}.fetch(item['verification'], item['verification'])
         item.except('superseded').merge('verification' => status)
       end
-      entry.decision.merge('policy_revision' => entry.policy_revision, 'evidence' => source_evidence)
+      display = entry.decision.merge('policy_revision' => entry.policy_revision, 'evidence' => source_evidence,
+        'decided_at' => entry.created_at.iso8601(6))
+      if entry.evidence.any? { |item| item['provenance'] == 'reviewer' || item['superseded'] }
+        return display.merge('historical_status' => entry.decision['status'], 'status' => 'review',
+          'relevance' => 'unresolved', 'market' => nil, 'reviewer_correction' => nil, 'reviewer_interpretations' => [],
+          'reason' => 'Historical decision requires review because its reviewer interpretation was unaudited.')
+      end
+
+      # Compatibility with attributed corrections from the preceding checkpoint.
+      display['reviewer_interpretations'] ||= [display['reviewer_correction']].compact
+      display
     end
 
-    def self.correction(lead)
-      for_lead(lead).where(origin: 'reviewer').order(id: :desc).first&.decision&.fetch('reviewer_correction', nil)
+    def self.original_evidence(lead)
+      entry = for_lead(lead).order(:id).first
+      entry&.origin == 'discovery' ? entry.evidence : []
+    end
+
+    def self.corrections(lead)
+      for_lead(lead).where(origin: 'reviewer').order(id: :desc).filter_map do |entry|
+        correction = entry.decision['reviewer_correction']
+        next unless entry.actor_id && correction && correction['source_url'] == lead.source_url &&
+          correction['verification'] == 'reviewer_interpretation' &&
+          correction['policy_revision'] == entry.policy_revision &&
+          correction.values_at('dimension', 'observed_at', 'lead_version', 'reason').all?(&:present?) &&
+          correction.dig('place', 'id').present?
+
+        correction.merge('decision_id' => entry.id)
+      end.uniq { |correction| correction['dimension'] }
     end
   end
 end

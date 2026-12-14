@@ -14,7 +14,8 @@ module LeadIntelligence
       user.lead_intelligence_leads.where(business:business).find_by!(fingerprint: conversation.fingerprints_for(business))
     end
     def self.analysis_input(lead)
-      conversation = Conversation.new(url: lead.source_url, title: lead.title, content: lead.content, location: lead.location)
+      conversation = Conversation.new(url: lead.source_url, title: lead.title, content: lead.content,
+        location: lead.location, published_at: lead.source_published_at)
       [conversation, Classifier.call(conversation, businesses: [lead.business])]
     end
     def self.analysis_attributes(lead, conversation, rules)

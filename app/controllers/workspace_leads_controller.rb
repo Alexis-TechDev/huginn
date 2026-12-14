@@ -6,9 +6,13 @@ class WorkspaceLeadsController < ApplicationController
     'recent' => { created_at: :desc, id: :desc }, 'oldest' => { created_at: :asc, id: :asc },
     'score' => { score: :desc, id: :desc }, 'updated' => { updated_at: :desc, id: :desc },
     'geography' => [Arel.sql(<<~SQL.squish), {score: :desc, id: :desc}]
-      COALESCE((SELECT CASE geographic.decision->>'status'
-        WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 WHEN 'remote' THEN 2
-        WHEN 'excluded' THEN 4 WHEN 'outside' THEN 4 ELSE 3 END
+      COALESCE((SELECT CASE
+        WHEN geographic.evidence @> '[{"provenance":"reviewer"}]'::jsonb
+          OR geographic.evidence @> '[{"superseded":true}]'::jsonb THEN 3
+        ELSE CASE geographic.decision->>'status'
+          WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 WHEN 'remote' THEN 2
+          WHEN 'excluded' THEN 4 WHEN 'outside' THEN 4 ELSE 3 END
+        END
         FROM lead_intelligence_geographic_decisions geographic
         WHERE geographic.lead_id = lead_intelligence_leads.id AND geographic.business = lead_intelligence_leads.business
         ORDER BY geographic.id DESC LIMIT 1), 3)

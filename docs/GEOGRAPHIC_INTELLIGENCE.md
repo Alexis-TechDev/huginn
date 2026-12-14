@@ -39,6 +39,15 @@ The small fixture catalogue contains independently compiled place facts and roun
 
 Nearby relationships are curated recommendations for the fixture, with within/outside labels based on the recorded administrative hierarchy. The dataset supplies neither municipal polygons nor a coverage guarantee. Radius rules are available for catalogue entries that have a public reference point. Outside the catalogue, enter a named area manually. Browser geolocation requires a secure context and a browser grant. [Geolocation standard](https://www.w3.org/TR/geolocation/)
 
+## Phase 4B.3B.2 interpretation and evidence history
+
+A bounded Rails interpreter identifies the assertion and its geographic role before catalogue lookup. Evidence carries the original excerpt, clause context and assertion type. Negation, questions, hypothetical or conditional language, historical statements and references stay distinguishable. A qualified place name does not establish that a source claim is true. Unsupported statements that bear on an applicable restriction require review. The interpreter uses controlled English patterns and the limited offline catalogue. Natural-language coverage outside those patterns is unverified.
+
+Purchase and property location describe the same prospective property transaction. Conflicting locations require review and a compatible parent area cannot hide a more specific restricted destination. A buyer's residence remains a separate dimension. Service and delivery locations are checked alongside the company and prospect locations for applicable exclusions. Remote eligibility requires an affirmative delivery statement. A reference location cannot establish the country of a prospect or delivery.
+
+New discovery records the source publication time when provided and the time Rails observed each source fact. Re-assessment records a fresh execution time and retains the original observation for matching source evidence. An unavailable original observation remains unknown. The decision row records its creation time. Reviewer events record their own timestamp, reason, actor, lead version, place, source dimension and policy revision. The latest attributed interpretation for each dimension coexists with others. A replacement records the earlier decision it supersedes. Each interpretation is re-evaluated under the current policy. Source exclusions and unresolved exclusions remain in force. Legacy decisions using unaudited overrides require review in the lead display and geographic ordering. Their stored decisions and evidence are preserved.
+
+
 ## Phase 4B.3A verification and rollout
 
 | Check | Result |

@@ -1,5 +1,8 @@
 # Release gates after Phase 3F
 
+Phase 4B.3B.2 requires focused independent review of semantic admission, remote authorization and audit history before publication and Phase 4B.3C. Validate false acceptances and false rejections with independent holdout examples and verify rejection through the shared discovery path. A successful synthetic rehearsal does not authorize paid interpretation, operational changes or live delivery.
+
+
 Phase 4B.3B requires disposable PostgreSQL migration rehearsal and concurrency checks, existing Gates A and B, privacy screening, and an independent review of geographic matching, tenant isolation and stale-write prevention. Operational migration requires separate approval. Reviewers should retest real-device location behavior before any device-location rollout. The mock email gateway lock-order finding remains open and blocks live email delivery.
 
 Phase 4B.2.4 requires independent verification of all five review findings and Gates A and B before Phase 4B.3A. Operational migration requires a verified backup, rehearsal, recovery verification and owner authorization. Live Telegram, paid AI or geographic providers, live financial gateways and prospect delivery require their own activation approvals and integration checks. Geographic privacy, subscription enforcement and independent financial settlement review remain release gates for the respective phases.

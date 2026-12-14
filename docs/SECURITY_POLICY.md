@@ -4,6 +4,9 @@ Geographic configuration authority does not grant access to private leads. Readi
 
 For security-sensitive company writes, acquire business and relevant membership locks before a lead lock. Revalidate account state and referenced source/configuration under the applicable transaction. Grant requests lock the business and then actor and recipient accounts in ID order. AI reservations use the company policy lock. Telegram comparisons and provider qualification authorize before the network call and recheck applicable state before persistence. Network operations never execute with database row locks held. See [Telegram](TELEGRAM_INTEGRATION.md), [AI grants](AI_RESOURCE_MANAGEMENT.md) and [signed settlement](COMMERCIAL_ARCHITECTURE.md).
 
+Geographic qualification consumes structured source claims. Questions, negative statements and references cannot create affirmative remote permission or supply an authorized country. Unresolved applicable exclusions and conflicting destinations prevent qualification. Attributed reviewer interpretations cannot dismiss original exclusions. Historical overrides without reliable audit metadata are shown for review. Interpretations affect geographic qualification only. They grant no consent, approval or delivery permission.
+
+
 ## Communication control lock order
 
 Transactions that need both communication controls and company or lead locks acquire the global communication stop first, followed by the applicable communication policy row. Only then acquire the business, memberships by user ID, accounts by ID, and lead, skipping rows the operation does not need. Telegram delivery then locks its integration and creates the unique dispatch claim. Administrative Telegram sends take the same control locks before locking the company and acting administrator. Telegram authorization declines entry from an existing caller transaction.

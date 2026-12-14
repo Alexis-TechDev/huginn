@@ -50,6 +50,61 @@ def verdict(*args, **kwargs)
   evaluate(*args, **kwargs).decision.fetch('status')
 end
 
+# Separate evaluator and shared-intake expectations. All text and places here are synthetic.
+nigeria_with_exclusion = settings(target('ng'), target('gh', 'excluded'))
+rivers_only = settings(target('ng-rivers'))
+global_remote = settings(target('ng'), coverage: 'remote', scope: 'worldwide')
+nigerian_remote = settings(target('ng'), coverage: 'remote', scope: 'countries', remote_countries: ['offline:ng'])
+semantic_cases = [
+  ['adverb in residence', nigeria_with_exclusion, 'devforge', 'We need a website in Abuja. We currently live in Ghana.', 'excluded'],
+  ['adverb between copula and location', nigeria_with_exclusion, 'devforge', 'We need a website in Abuja. Our office is temporarily based in Ghana.', 'excluded'],
+  ['business purpose still checks explicit service', nigeria_with_exclusion, 'devforge',
+   'We need a website in Ghana for our business in Abuja.', 'excluded'],
+  ['present residence', nigeria_with_exclusion, 'devforge', 'I need a website. I presently reside in Abuja.', 'primary'],
+  ['historic residence', nigeria_with_exclusion, 'devforge', 'I need a website in Abuja. I previously lived in Ghana.', 'primary'],
+  ['third-party residence', nigeria_with_exclusion, 'devforge', 'I need a website in Abuja. My family lives in Ghana.', 'primary'],
+  ['unlisted residence', nigeria_with_exclusion, 'devforge', 'I need a website in Abuja. I currently live in an unlisted district.', 'review'],
+  ['family reference versus property', rivers_only, 'properties', 'I need to buy land near my family in Aluu. The property is located in Ghana.', 'outside'],
+  ['source buyer residence separate from market', rivers_only, 'properties', 'I presently live in Ghana. I need to buy land in Aluu.', 'primary'],
+  ['cross-dimension property conflict', rivers_only, 'properties', 'I need to buy land in Aluu. The property is in Ghana.', 'conflicting'],
+  ['property place hierarchy', rivers_only, 'properties', 'I need to buy land in Rivers State. The property is located in Aluu.', 'primary'],
+  ['unknown property qualifier', rivers_only, 'properties', 'I need to buy land in Aluu, Rivers State, Unlisted County.', 'unknown'],
+  ['remote rejected', global_remote, 'devforge', 'I need a custom app. We are not open to remote work.', 'outside'],
+  ['remote question', global_remote, 'devforge', 'I need a custom app. Is remote work possible?', 'outside'],
+  ['conditional remote', global_remote, 'devforge', 'I need a custom app. Remote is fine only if we can agree on travel.', 'outside'],
+  ['hypothetical remote', global_remote, 'devforge', 'I need a custom app. Perhaps remote work would be fine.', 'outside'],
+  ['remote discussed', global_remote, 'devforge', 'I need a custom app. We have discussed remote work.', 'outside'],
+  ['conflicting delivery modes', global_remote, 'devforge', 'I need a custom app. Fully remote. In-person only.', 'conflicting'],
+  ['express remote permission', global_remote, 'devforge', 'I need a custom app. We are open to remote work.', 'remote'],
+  ['reference cannot supply remote country', nigerian_remote, 'devforge', 'I need a website like the one in Abuja. Remote only.', 'review'],
+  ['third party cannot supply remote country', nigerian_remote, 'devforge', 'I need a website. My client lives in Abuja. Remote is fine.', 'review'],
+  ['current business supports country', nigerian_remote, 'devforge', 'I need a website. Our business is presently in Abuja. Remote is fine.', 'remote'],
+  ['remote cannot override destination limits', nigerian_remote, 'devforge', 'I need a website in Ghana. We are based in Abuja. Remote only.', 'outside'],
+  ['negated service destination', settings(target('ng')), 'devforge', 'I need a website, but not in Abuja.', 'unknown'],
+  ['conditional service destination', nigeria_with_exclusion, 'devforge', 'I need a website in Abuja. Delivery to Ghana if agreed.', 'review']
+]
+false_acceptances = false_rejections = 0
+failures = []
+accepted = %w[primary secondary remote]
+semantic_cases.each do |name, policy, key, source, expected|
+  actual = verdict(key, source, policy: policy)
+  false_acceptances += 1 if accepted.include?(actual) && !accepted.include?(expected)
+  false_rejections += 1 if !accepted.include?(actual) && accepted.include?(expected)
+  failures << "#{name} expected #{expected}, got #{actual}" if actual != expected
+end
+puts "SEMANTIC cases=#{semantic_cases.size} false_acceptances=#{false_acceptances} false_rejections=#{false_rejections}"
+check("semantic matrix: #{failures.empty? ? 'decisions match' : failures.join(', ')}") { failures.empty? }
+
+lookup = LeadIntelligence::GeographicLookup::Catalogue.new
+{
+  'Aluu, Rivers State, Nigeria' => 'offline:ng-rivers-aluu',
+  'Aluu, Ghana' => nil, 'Aluu, Rivers State, Unknown County' => nil,
+  'Aluu, Abuja, Nigeria' => nil, 'Aluu unlisted zone' => nil,
+  'Port Harcourt' => 'offline:ng-rivers', 'Lagos' => 'offline:ng-lagos-state'
+}.each do |phrase, expected|
+  check("catalogue resolution: #{phrase}") { lookup.recognize(phrase)&.fetch('id') == expected }
+end
+
 check('DevForge prioritizes an explicit Nigerian business location') do
   verdict('devforge', 'I need a website. Our business is based in Lagos City.') == 'primary'
 end
@@ -260,19 +315,113 @@ begin
         place_id: 'offline:ng-abuja', dimension: 'business_location', reason: reason}})
     browser.response.status
   end
+  check('correction validation and version enforcement') do
+    statuses = [review.call(version, ''), review.call(version), review.call(version)]
+    raise "Correction statuses: #{statuses.inspect}" unless statuses == [422, 303, 409]
+
+    true
+  end
+  check('corrections preserve original evidence exactly') do
+    current = decisions.for_lead(lead).order(:id).last.evidence
+    expected = original.evidence
+    raise "Evidence changed: #{current.inspect} vs #{expected.inspect}" unless current == expected
+
+    true
+  end
   check('corrections append an audit event without changing the original or protected draft state') do
-    review.call(version, '') == 422 && review.call(version) == 303 && review.call(version) == 409 &&
-      decisions.for_lead(lead).count == 2 &&
+    decisions.for_lead(lead).count == 2 &&
       original.reload.evidence.any? { |item| item['excerpt'] == 'Lagos City' } &&
       decisions.for_lead(lead).order(:id).last.actor_id == owner.id &&
-      decisions.for_lead(lead).order(:id).last.evidence.map { |fact| fact.except('observed_at') } ==
-        original.evidence.map { |fact| fact.except('observed_at') } &&
-      decisions.correction(lead).values_at('dimension', 'lead_version', 'reason', 'policy_revision') ==
+      decisions.corrections(lead).sole.values_at('dimension', 'lead_version', 'reason', 'policy_revision') ==
         ['business_location', version, 'The fixture business clarified its location.', 1] &&
-      decisions.correction(lead)['observed_at'].present? &&
-      decisions.correction(lead).dig('place', 'id') == 'offline:ng-abuja' &&
+      decisions.corrections(lead).sole['observed_at'].present? &&
+      decisions.corrections(lead).sole.dig('place', 'id') == 'offline:ng-abuja' &&
       lead.reload.approved_draft == 'Fixture human draft' && lead.response_draft == 'Fixture human draft' &&
       lead.outreach_state == original_outreach && lead.conversation_entries.empty?
+  end
+  # Verify the intake transaction and its side-effect boundary, not just the evaluator.
+  first.with_lock { first.geographic_policy.update!(revision: 2, settings: nigeria_with_exclusion) }
+  notifications = []
+  monitor = Module.new do
+    define_method(:notify!) do |candidate|
+      notifications << candidate.source_url
+    end
+  end
+  LeadIntelligence::Processor.singleton_class.prepend(monitor)
+  candidates = {
+    excluded: ['We need pallet transport in Abuja. We currently live in Ghana.', :irrelevant],
+    unresolved: ['We need pallet transport in Abuja. Our business is based in an unlisted area.', :irrelevant],
+    negated: ['We need pallet transport, but not in Abuja.', :irrelevant],
+    approved: ['We need pallet transport in Abuja. Our office is currently based in Abuja.', :created]
+  }
+  candidates.each do |name, (content, expected)|
+    uri = url.call("admission-#{name}")
+    result = discovery.ingest(user: owner, source: 'Fixture', business: first.key, payload: {url: uri, content: content})
+    check("shared discovery persistence for #{name}") do
+      row = owner.lead_intelligence_leads.find_by(source_url: uri)
+      result == expected && row.present? == (expected == :created) &&
+        notifications.include?(uri) == (expected == :created)
+    end
+  end
+
+  published_at = 3.days.ago.change(usec: 0)
+  source = url.call('cumulative')
+  check('multi-dimension lead enters through shared discovery') do
+    discovery.ingest(user: owner, source: 'Fixture', business: second.key, payload: {url: source, published_at: published_at,
+      content: 'We need pallet transport. Our office is based in Abuja. I live in Lagos City.'}) == :created
+  end
+  cumulative = owner.lead_intelligence_leads.find_by!(source_url: source)
+  cumulative.update!(response_draft: 'Protected fixture draft', approved_draft: 'Protected fixture draft',
+    approved_at: Time.current, outreach_state: cumulative.outreach_state.merge('human_controlled' => true))
+  history = decisions.for_lead(cumulative)
+  first_decision = history.sole
+  historical_evidence = first_decision.evidence.deep_dup
+  correct_dimension = lambda do |dimension, place|
+    browser.post("/lead_intelligence/#{cumulative.id}/correct_geography?business=#{second.key}",
+      params: {authenticity_token: token, geographic_review: {version: cumulative.reload.crm_version,
+        place_id: place, dimension: dimension, reason: 'Synthetic source interpretation.'}})
+    browser.response.status
+  end
+  check('the second dimension does not erase the first geographic interpretation') do
+    correct_dimension.call('business_location', 'offline:gh') == 303 &&
+      decisions.summary(cumulative)['status'] == 'outside' &&
+      correct_dimension.call('residence', 'offline:ng-rivers-aluu') == 303 &&
+      decisions.summary(cumulative)['status'] == 'outside' &&
+      decisions.corrections(cumulative).pluck('dimension').sort == %w[business_location residence]
+  end
+  check('Re-analyze applies both dimensions and keeps evidence times and protected state') do
+    browser.post("/lead_intelligence/#{cumulative.id}/analyze?business=#{second.key}",
+      params: {authenticity_token: token, version: cumulative.reload.crm_version})
+    assessment = history.order(:id).last
+    browser.response.status == 303 && assessment.decision['status'] == 'outside' &&
+      assessment.decision['reviewer_interpretations'].size == 2 && assessment.evidence == historical_evidence &&
+      assessment.evidence.all? { |item| item['source_published_at'] == published_at.iso8601(6) } &&
+      assessment.decision['assessed_at'] != first_decision.decision['assessed_at'] &&
+      first_decision.reload.evidence == historical_evidence &&
+      cumulative.reload.response_draft == 'Protected fixture draft' && cumulative.approved_draft == cumulative.response_draft &&
+      cumulative.outreach_state['human_controlled'] && cumulative.conversation_entries.empty?
+  end
+  check('later changes supersede only the same dimension and retain historical decisions') do
+    prior = decisions.corrections(cumulative).find { |item| item['dimension'] == 'business_location' }
+    correct_dimension.call('business_location', 'offline:ng-abuja') == 303 &&
+      decisions.corrections(cumulative).size == 2 &&
+      decisions.corrections(cumulative).find { |item| item['dimension'] == 'business_location' }['supersedes_decision_id'] == prior['decision_id'] &&
+      history.find(prior['decision_id']).decision['status'] == 'outside' &&
+      decisions.summary(cumulative)['status'] == 'primary'
+  end
+  check('an unaudited historical qualification appears as review without rewriting history') do
+    legacy = history.create!(origin: 'reviewer', actor_id: owner.id, policy_revision: 1, source_url: source,
+      decision: {'status' => 'primary'}, evidence: [
+        {'provenance' => 'source_statement', 'dimension' => 'business_location', 'excerpt' => 'Ghana',
+         'verification' => 'verified', 'superseded' => true},
+        {'provenance' => 'reviewer', 'dimension' => 'business_location', 'verification' => 'verified'}
+      ])
+    before = legacy.attributes.deep_dup
+    browser.get("/workspace/#{second.key}/leads/#{cumulative.id}.json")
+    geography = JSON.parse(browser.response.body).dig('lead', 'geography')
+    geography.values_at('status', 'historical_status') == %w[review primary] &&
+      geography['reviewer_interpretations'].empty? && legacy.reload.attributes == before &&
+      decisions.corrections(cumulative).size == 2
   end
   check('an unauthorized feed cannot create a lead') do
     feed = owner.lead_intelligence_sources.create!(business: second.key, name: 'Fixture feed', feed_url: 'https://example.test/feed')
@@ -283,7 +432,7 @@ begin
     scanner = LeadIntelligence::FeedScanner
     original_fetch = scanner.method(:fetch)
     scanner.define_singleton_method(:fetch) do |_uri|
-      first.with_lock { first.geographic_policy.update!(revision: 2) }
+      first.with_lock { first.geographic_policy.update!(revision: 3) }
       <<~XML
         <rss version="2.0"><channel><title>Fixture feed</title><description>Fixture</description>
           <link>https://example.test/</link><item><title>We need pallet transport</title>
@@ -300,7 +449,7 @@ begin
     end
   end
   changes = {
-    'policy revision' => -> { first.with_lock { first.geographic_policy.update!(revision: 3) } },
+    'policy revision' => -> { first.with_lock { first.geographic_policy.update!(revision: 4) } },
     'membership revocation' => -> { first.memberships.find_by!(user: owner).destroy! },
     'company deactivation' => -> { first.update!(active: false) }
   }
