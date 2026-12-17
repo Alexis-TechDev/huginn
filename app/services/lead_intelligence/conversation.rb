@@ -9,6 +9,10 @@ module LeadIntelligence
 
     attr_reader :url, :canonical_url, :title, :content, :author, :published_at, :language, :location
 
+    def truncated?
+      @truncated == true
+    end
+
     def initialize(payload)
       data = payload.stringify_keys
       @url = (data['url'].presence || data['source_url']).to_s.strip
@@ -32,7 +36,7 @@ module LeadIntelligence
       raise Invalid, 'Conversation text is required' if @content.blank?
 
       author = data['author'].presence || Array(data['authors']).first
-      @author = plain_text(author.is_a?(Hash) ? (author['name'] || author[:name]) : author, 255).presence
+      @author = plain_text(author.is_a?(Hash) ? (author['name'] || author[:name]) : author, 255, geographic: false).presence
       @language = data['language'].to_s.downcase.tr('_', '-').presence
       @location = plain_text(data['location'], 255).presence
       date = data['date_published'].presence || data['published_at']
@@ -65,8 +69,11 @@ module LeadIntelligence
 
     private
 
-    def plain_text(value, limit)
-      Loofah.fragment(value.to_s.first(limit * 3)).scrub!(:prune).to_text.squish.gsub(COORDINATE_PAIR, '[coordinates omitted]').first(limit)
+    def plain_text(value, limit, geographic: true)
+      raw = value.to_s
+      text = Loofah.fragment(raw.first(limit * 3)).scrub!(:prune).to_text.squish.gsub(COORDINATE_PAIR, '[coordinates omitted]')
+      @truncated = true if geographic && (raw.length > limit * 3 || text.length > limit)
+      text.first(limit)
     end
   end
 end

@@ -17,6 +17,8 @@ module LeadIntelligence
       memberships = user.lead_intelligence_memberships.where(business: allowed).includes(:business).index_by { |membership| membership.business.key }
       if scan_policy
         initial, = scan_policy
+        return :irrelevant unless initial.business.key == business && initial.user_id == user.id
+
         current = memberships[initial.business.key]
         return :irrelevant unless current&.id == initial.id && current.updated_at == initial.updated_at &&
           current.business.updated_at == initial.business.updated_at
@@ -34,6 +36,8 @@ module LeadIntelligence
       return :irrelevant unless classification
 
       key = classification.fetch(:business)
+      return :irrelevant unless memberships.key?(key) && (!business || key == business)
+
       expected = memberships.fetch(key)
       policy = policies.fetch(key)
       geo = GeographicAssessment.new.call(conversation, classification, policy)
@@ -42,7 +46,8 @@ module LeadIntelligence
       leads = user.lead_intelligence_leads.where(business: key)
       fingerprints = conversation.fingerprints_for(key)
       source_authorized = lambda do
-        authorized?(user, expected, feed: feed, agent: agent, upstream: upstream) &&
+        geo.accepted? && geo.revision == policy.revision &&
+          authorized?(user, expected, feed: feed, agent: agent, upstream: upstream) &&
           GeographicAssessment.current?(expected.business, policy)
       end
 
@@ -112,6 +117,8 @@ module LeadIntelligence
         membership.business.reload.updated_at == expected.business.updated_at &&
         User.lock.find_by(id: user.id)&.active_for_authentication?
 
+      return false if (feed && agent) || (upstream && !agent)
+
       if feed
         membership.can_manage_sources? && Source.lock.find_by(id: feed.id, user_id: user.id, business: key,
           enabled: true, feed_url: feed.feed_url, name: feed.name).present?
@@ -122,6 +129,7 @@ module LeadIntelligence
         records = Agent.where(id: ids, user_id: user.id, disabled: false, deactivated: false).order(:id).lock.index_by(&:id)
         receiver = records[agent.id]
         receiver && receiver.options == agent.options &&
+          (receiver.options['business'].blank? || receiver.options['business'] == key) &&
           (upstream.nil? || (records.key?(upstream.id) && Link.lock.find_by(source_id: upstream.id, receiver_id: agent.id)))
       else
         true

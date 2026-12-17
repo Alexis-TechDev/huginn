@@ -2,7 +2,7 @@ module LeadIntelligence
   # A bounded interpreter of source text. Produces claims, not resolved places or
   # policy decisions. An advisory interpreter can return the same claim shape.
   class GeographicInterpretation
-    Claim = Struct.new(:dimension, :candidate, :context, :stance, :required, keyword_init: true)
+    Claim = Struct.new(:dimension, :candidate, :context, :stance, :required, :field, :offset, keyword_init: true)
     Interpretation = Struct.new(:claims, :limited, keyword_init: true)
 
     CURRENT = '(?:(?:currently|presently|temporarily|now) )?'
@@ -28,9 +28,9 @@ module LeadIntelligence
     REMOTE_REQUIRED = /\b(?:fully remote|remote[- ]only|remote (?:only|required)|must (?:be remote|work remotely)|require remote)\b/i
     IN_PERSON = /\A(?:#{REQUEST} )?(?:an? )?(?:on[- ]site|in[- ]person)(?: (?:work|meeting|service|installation|training)(?: (?:in|at) .+)?)?(?: only|required)?\z/i
     NEGATIVE = /\b(?:not|never|no|cannot|can't|can’t|won't|won’t|outside|anywhere except|excluding|do not)\b/i
-    HISTORICAL = /\b(?:formerly|previously|used to|last (?:year|month)|was based|lived in|resided in|was located)\b/i
-    CONDITIONAL = /\b(?:if|unless|provided(?: that)?|only when|as long as|might|could|would|perhaps|maybe|suppose|assuming|hypothetically)\b/i
-    REFERENCE = /\b(?:like (?:the|a|an|one)|similar to|unlike|compared (?:with|to)|as an example|for example|near (?:my|our|the) (?:family|friend|office)|(?:my|our) (?:family|friend|client|relative|partner))\b/i
+    HISTORICAL = /\b(?:formerly|previously|in the past|used to work|was formerly|were based|was in|were in|used to|last (?:year|month)|was based|lived in|resided in|was located)\b/i
+    CONDITIONAL = /\b(?:if|unless|subject to|pending|once|contingent on|depending on|provided(?: that)?|only when|as long as|might|could|would|perhaps|maybe|suppose|assuming|hypothetically)\b/i
+    REFERENCE = /\b(?:inspired by|modelled on|modeled on|based on (?:a|the)|like (?:the|a|an|one)|similar to|unlike|compared (?:with|to)|as an example|for example|near (?:my|our|the) (?:family|friend|office)|(?:my|our) (?:family|friend|client|relative|partner|supplier|vendor|cousin))\b/i
     QUESTION = /\A(?:is|are|can|could|would|should|will|do|does|did|where|what|how|anyone|does anyone)\b/i
     LOCATION = /\b(?:in|at|near|outside|within|around)\s+\S/i
     SHIPPING_LOCATION = /\b(?:deliver(?:y)?|ship(?:ping)?)\b.*\bto\s+\S/i
@@ -40,22 +40,57 @@ module LeadIntelligence
     MAX_CLAUSE_LENGTH = 500
     MAX_CLAIMS = 64
 
+    # Scope conditions and questions before splitting coordinated predicates.
     def call(conversation)
-      sentences = [conversation.title, conversation.content].uniq.flat_map { |text| text.scan(/[^.!?;]+[.!?;]*/) }
-      clauses = sentences.flat_map { |sentence| sentence.strip.split(SUBJECT_JOIN).map { |clause| [clause, sentence.include?('?')] } }
-      return Interpretation.new(claims: [], limited: true) if clauses.size > MAX_CLAUSES || clauses.any? { |clause, _| clause.length > MAX_CLAUSE_LENGTH }
+      claims = []
+      count = 0
+      {'title' => conversation.title, 'content' => conversation.content}.each do |field, source|
+        source.scan(/[^.!?;]+[.!?;]*/) do |sentence|
+          start = Regexp.last_match.begin(0)
+          conditional = sentence.match?(CONDITIONAL)
+          question = sentence.include?('?') || sentence.strip.match?(QUESTION)
+          cursor = 0
+          sentence.split(SUBJECT_JOIN).each do |part|
+            count += 1
+            return Interpretation.new(claims: [], limited: true) if count > MAX_CLAUSES || part.length > MAX_CLAUSE_LENGTH
 
-      claims = clauses.flat_map { |clause, question| interpret(clause, question) }
-      return Interpretation.new(claims: [], limited: true) if claims.size > MAX_CLAIMS
+            context = part.strip
+            next if context.empty?
 
-      Interpretation.new(claims: claims.uniq, limited: false)
+            position = sentence.index(context, cursor)
+            cursor = position + context.size
+            interpret(context, question, conditional).each do |claim|
+              claim.field = field
+              claim.offset = start + position
+              claims << claim
+            end
+            return Interpretation.new(claims: [], limited: true) if claims.size > MAX_CLAIMS
+          end
+        end
+      end
+      Interpretation.new(claims: claims, limited: false)
     end
 
     private
 
-    def interpret(context, question)
+    # Normalize current-time adjuncts and fronted place complements for parsing
+    # only. Evidence retains its original field, wording and character position.
+    def proposition(text)
+      text = text.sub(/\A(?:currently|presently|now|at present|as of now|these days)\b,?\s+/i, '')
+      if (fronted = /\A(?:in|at) (.+?), ((?:we|i|my|our)\b.+)\z/i.match(text))
+        return "#{fronted[2]} in #{fronted[1]}"
+      end
+      if (inversion = /\A(.+?) is where ((?:we|i|my|our)\b.+)\z/i.match(text))
+        return "#{inversion[2]} in #{inversion[1]}"
+      end
+      text
+    end
+
+    def interpret(context, question, conditional)
       text = context.sub(/[.!?;]+\z/, '').sub(/\ATEST ONLY:\s*/i, '').strip
       stance = stance_for(text, question)
+      stance = 'conditional' if conditional && stance == 'affirmative'
+      text = proposition(text)
       claims = STATEMENTS.flat_map do |dimension, pattern|
         candidate = text[pattern, 1]
         candidate ||= text[OWN_BUSINESS_PURPOSE, 1] if dimension == 'business_location'
@@ -69,7 +104,7 @@ module LeadIntelligence
 
         []
       end
-      if claims.empty? && (text.match?(LOCATION) || text.match?(SHIPPING_LOCATION))
+      if claims.empty? && (text.match?(LOCATION) || text.match?(SHIPPING_LOCATION) || stance == 'incidental')
         dimension = unresolved_dimension(text, stance)
         claims << Claim.new(dimension: dimension, context: context, stance: stance == 'affirmative' ? 'unsupported' : stance) if dimension
       end
@@ -87,7 +122,9 @@ module LeadIntelligence
         return historical.pre_match.match?(LOCATION) ? 'unsupported' : 'historical'
       end
       return 'unsupported' if (reference = REFERENCE.match(text)) && reference.pre_match.match?(LOCATION)
-      return 'reference' if text.match?(REFERENCE)
+      return 'comparative' if text.match?(/\b(?:compared (?:with|to)|unlike|similar to)\b/i)
+      return 'reference' if text.match?(REFERENCE) || text.match?(/\A(?:their|his|her)\b/i)
+      return 'incidental' if text.match?(/\A(?:i|we) (?:visited|travelled to|traveled to|vacationed in)\b/i)
       return 'conditional' if text.match?(CONDITIONAL)
       return 'negative' if text.match?(NEGATIVE)
 
@@ -99,13 +136,13 @@ module LeadIntelligence
       text = text.sub(/ for (?:my|our) #{BUSINESS} (?:in|at) .+\z/i, '')
       # Prevent modifiers of the requested object from turning their location
       # into the service destination.
-      return if text.match?(/\b(?:like|similar|example|one|existing|previous|for|from|but|that|which)\b/i)
+      return if text.match?(/\b(?:like|similar|example|one|existing|previous|for|from|but|that|which|inspired|modeled|modelled|referencing|featuring|showcasing|mentioning|about|by|near|as|of|based|using|matching|with|resembling)\b/i)
 
       text[SERVICE_DESTINATION, 1]
     end
 
     def unresolved_dimension(text, stance)
-      return 'reference_location' if stance == 'reference' || text.match?(/\A(?:their |his |her |(?:my|our) (?:family|friend|client|relative|partner)\b)/i)
+      return 'reference_location' if %w[reference comparative incidental].include?(stance) || text.match?(/\A(?:their |his |her |(?:my|our) (?:family|friend|client|relative|partner)\b)/i)
       return 'business_location' if text.match?(/\A(?:our|my|the) #{BUSINESS}\b/i)
       return 'residence' if text.match?(/\A(?:i|we)\b.{0,45}\b(?:live|lived|reside|resided|based|staying|located|residing|living)\b/i)
       return 'purchase_destination' if text.match?(/\A(?:i |we )?(?:need|want|seek|buy|purchase|invest|looking)\b.*\b#{PROPERTY}\b/i)
@@ -115,14 +152,14 @@ module LeadIntelligence
     end
 
     def location_claims(dimension, candidate, context, stance)
-      return [Claim.new(dimension: 'reference_location', candidate: candidate, context: context, stance: stance)] if stance == 'reference'
+      return [Claim.new(dimension: 'reference_location', candidate: candidate, context: context, stance: stance)] if %w[reference comparative incidental].include?(stance)
 
       # Keep all alternatives. A mixed proposition must not lose a qualifier.
       candidates = candidate.split(LOCATION_LIST)
       return [Claim.new(dimension: dimension, context: context, stance: 'unsupported')] if candidates.empty? || candidates.size > 4
 
       candidates.map do |place|
-        Claim.new(dimension: dimension, candidate: place.strip, context: context, stance: stance)
+        Claim.new(dimension: dimension, candidate: place.strip.sub(/\Athe\s+/i, ''), context: context, stance: stance)
       end
     end
 

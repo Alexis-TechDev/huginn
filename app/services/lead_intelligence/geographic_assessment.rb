@@ -35,7 +35,7 @@ module LeadIntelligence
 
     # All policy writers and callers of this check hold the Business row first.
     def self.current?(business, snapshot)
-      GeographicPolicy.uncached { GeographicPolicy.where(business: business).pick(:revision).to_i == snapshot.revision }
+      GeographicPolicy.uncached { capture(business) == snapshot }
     end
 
     def initialize(lookup: GeographicLookup.new, interpreter: GeographicInterpretation.new, now: Time.current)
@@ -48,14 +48,20 @@ module LeadIntelligence
       @published_at = conversation.published_at
       @corrections, @reviewer_event = [], nil
       interpretation = @interpreter.call(conversation)
-      evidence = source_evidence(conversation, interpretation.claims, previous_evidence)
+      claims = GeographicCoverage.verify(conversation, interpretation)
+      evidence = claims ? source_evidence(conversation, claims, previous_evidence) : []
       if classification.nil?
         return result('review', nil, nil, evidence, reason: 'Commercial buyer intent needs review.')
       end
-      return result('review', nil, nil, evidence, reason: 'The source exceeds the geographic evidence limit.') if interpretation.limited
+      unless claims && evidence.none? { |item| item['dimension'] == 'unresolved_location' }
+        return result('review', nil, nil, evidence, reason: 'The geographic evidence is incomplete or contains an unassigned location.')
+      end
 
-      property = classification[:business] == 'properties' || classification[:intent].to_s.match?(PROPERTY_INTENT)
+      property = classification[:intent].to_s.match?(PROPERTY_INTENT)
       dimensions = property ? PROPERTY_DIMENSIONS : SERVICE_DIMENSIONS
+      if dimensions == SERVICE_DIMENSIONS && evidence.any? { |item| unrelated_service?(item, classification[:intent]) }
+        return result('review', nil, nil, evidence, reason: 'A location cannot be tied to the requested service.')
+      end
       valid_dimensions = evidence.select { |item| correctable?(item, dimensions) }.pluck('dimension')
       @reviewer_event = correction if correction && valid_dimensions.include?(correction['dimension'])
       @corrections = (corrections + [@reviewer_event].compact).index_by { |item| item['dimension'] }.values.select do |item|
@@ -79,6 +85,17 @@ module LeadIntelligence
 
     private
 
+    # A second, unrelated request in the same post cannot locate the first.
+    def unrelated_service?(item, intent)
+      return false unless intent.present? && item['dimension'] == 'service_location' && item['place']
+
+      context = item.fetch('context')
+      return false if context.match?(/\A(?:service|project|work|installation)\b/i)
+
+      pattern = Classifier::SERVICES.dig(intent, 1) || /\b#{Regexp.escape(intent)}\b/i
+      !context.match?(pattern)
+    end
+
     def correctable?(item, dimensions)
       (dimensions.include?(item['dimension']) || (dimensions == SERVICE_DIMENSIONS && item['dimension'] == 'post_location')) &&
         %w[affirmative unsupported metadata].include?(item['stance'])
@@ -89,16 +106,19 @@ module LeadIntelligence
         place = @lookup.recognize(claim.candidate) if claim.candidate && claim.stance == 'affirmative' && claim.dimension != 'reference_location'
         explicit = claim.stance == 'affirmative' && (place || claim.dimension == 'remote_service')
         fact(claim.dimension, claim.candidate || claim.context, claim.context, 'source_statement',
-          explicit ? 'explicit_claim' : 'unknown', claim.stance, place)
+          explicit ? 'explicit_claim' : 'unknown', claim.stance, place).merge(
+            'field' => claim.field, 'offset' => claim.offset + (claim.candidate ? claim.context.rindex(claim.candidate).to_i : 0))
       end
       if conversation.location.present?
         place = @lookup.recognize(conversation.location)
         evidence << fact('post_location', conversation.location, conversation.location, 'source_metadata',
-          place ? 'inferred_metadata' : 'unknown', 'metadata', place)
+          place ? 'inferred_metadata' : 'unknown', 'metadata', place).merge('field' => 'location', 'offset' => 0)
       end
       prior = previous_evidence&.group_by { |item| evidence_identity(item) }
-      evidence.uniq { |item| evidence_identity(item) }.map do |item|
-        original = prior&.fetch(evidence_identity(item), [])&.first
+      evidence.uniq.map do |item|
+        matches = prior&.fetch(evidence_identity(item), []) || []
+        original = matches.find { |old| old.values_at('field', 'offset', 'stance') == item.values_at('field', 'offset', 'stance') }
+        original ||= matches.find { |old| !old.key?('field') && old['stance'] == item['stance'] }
         item.merge('observed_at' => previous_evidence.nil? ? @now.iso8601(6) : original&.fetch('observed_at', nil))
       end
     end
@@ -119,7 +139,7 @@ module LeadIntelligence
       settings = snapshot.settings
       targets = settings.fetch('targets')
       exclusions = targets.select { |target| target['priority'] == 'excluded' }
-      current_evidence = evidence.reject { |item| %w[historical reference].include?(item['stance']) }
+      current_evidence = evidence.reject { |item| GeographicCoverage::NON_COMMERCIAL.include?(item['stance']) }
       applicable = current_evidence.select { |item| dimensions.include?(item['dimension']) }
       if applicable.empty? && dimensions == SERVICE_DIMENSIONS
         applicable = current_evidence.select { |item| item['dimension'] == 'post_location' }
@@ -148,15 +168,12 @@ module LeadIntelligence
         return result('conflicting', nil, nil, evidence, reason: 'The source gives incompatible delivery requirements.')
       end
 
-      destinations = dimensions == PROPERTY_DIMENSIONS ? dimensions : RECEIVING_DIMENSIONS
-      unresolved = groups.values_at(*destinations).compact.flatten.any? { |item| item['place'].nil? }
-      if unresolved
-        status = remote && dimensions == SERVICE_DIMENSIONS ? 'review' : 'unknown'
-        return result(status, nil, nil, evidence)
+      if groups.values.flatten.any? { |item| item['place'].nil? }
+        return result('review', nil, nil, evidence) if remote && dimensions == SERVICE_DIMENSIONS
+        return result('unknown', nil, nil, evidence)
       end
       relevant = (dimensions + ['post_location']).filter_map { |dimension| groups[dimension] }.first || []
       selected = strongest(relevant)
-      return result('unknown', selected, nil, evidence) if relevant.any? { |item| item['place'].nil? }
 
       inclusions = targets - exclusions
       status, market = market_match(selected, settings, inclusions, snapshot.default_international)
@@ -168,8 +185,18 @@ module LeadIntelligence
           return result(property_status, property, property_market, evidence) unless %w[primary secondary].include?(property_status)
         end
       end
+      if dimensions == SERVICE_DIMENSIONS
+        # A mandatory destination is a constraint even for optional remote work.
+        (original_groups.values_at(*RECEIVING_DIMENSIONS) + groups.values_at(*RECEIVING_DIMENSIONS)).compact.uniq.each do |items|
+          destination = strongest(items)
+          destination_status, destination_market = market_match(destination, settings, inclusions, snapshot.default_international)
+          unless %w[primary secondary].include?(destination_status)
+            return result(destination_status, destination, destination_market, evidence)
+          end
+        end
+      end
       if remote && dimensions == SERVICE_DIMENSIONS
-        remote_status = remote_match(settings, inclusions, groups, status, snapshot.default_international)
+        remote_status = remote_match(settings, groups, status)
         return result('remote', selected, market, evidence) if remote_status == 'remote'
         if remote_required || settings['coverage'] == 'remote'
           return result(remote_status, selected, nil, evidence, reason: 'The remote delivery scope could not be satisfied.')
@@ -207,7 +234,7 @@ module LeadIntelligence
       ['outside']
     end
 
-    def remote_match(settings, inclusions, groups, market_status, default_international)
+    def remote_match(settings, groups, market_status)
       scope = GeographicPolicy.remote_scope(settings)
       return 'outside' if scope == 'disabled'
       return 'review' unless GeographicPolicy::REMOTE_SCOPES.include?(scope)
@@ -215,11 +242,6 @@ module LeadIntelligence
       usable_locations = groups.values_at(*SERVICE_DIMENSIONS).compact.flatten
       return 'review' if usable_locations.any? { |item| item['place'].nil? }
 
-      local_destinations = groups.values_at(*RECEIVING_DIMENSIONS).compact
-      local_destinations.each do |items|
-        status, = market_match(strongest(items), settings, inclusions, default_international)
-        return status == 'outside' ? 'outside' : 'review' unless %w[primary secondary].include?(status)
-      end
       return market_status == 'outside' ? 'outside' : 'review' if scope == 'markets' &&
         !%w[primary secondary].include?(market_status)
 
