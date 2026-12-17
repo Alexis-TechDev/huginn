@@ -1,5 +1,9 @@
 # Progress
 
+## DFS RevenueOS · R0-A and R0-B · 17 December 2026
+
+[Engineering baseline](reports/REVENUEOS_R0A_ENGINEERING_BASELINE_REPORT.md) recorded at `8d0d5e830713fc1eaa23a1174822c120070a6c02`. [Geographic admission guard](reports/REVENUEOS_R0B_GEOGRAPHIC_ADMISSION_GUARD_REPORT.md) implementation at `20975d8a276bfe14a914250d38bc78af5ccd31cc`. Local checkpoints only. All six reported false admissions reproduced on 4B.3B.2 and denied on the candidate. The 42 synthetic intake cases, five boundary checks, earlier 25-case evaluator and focused regressions passed. The separate independent holdout was unavailable. Independent review and owner authorization remain required. The gateway claim/revision lock issue stays open for R0-C. No later stage started.
+
 ## Phase 4B.3B.2 semantic geographic qualification
 
 The corrective candidate introduces structured geographic claims, dimension-aware destination checks and cumulative attributed reviewer interpretations. Re-assessment preserves source observation time, and legacy overrides surface as review-required. Independent review remains the gate for publication and Phase 4B.3C. See the [semantic security report](PHASE_4B3B2_SEMANTIC_GEOGRAPHIC_SECURITY_REPORT.md).
