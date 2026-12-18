@@ -1,5 +1,9 @@
 # Progress
 
+## DFS RevenueOS · R0-SEC-F.1 · 18 December 2026
+
+Rack 3.2.9, rack-protection 4.2.2, websocket-driver 0.9.2 and websocket-extensions 0.2.0 cleared the 14 targeted package/advisory matches in the local scans. All seven locked platforms were preserved. The Rack-only and combined bundles passed the isolated PostgreSQL regressions on Ruby 4.0.10 and Bundler 4.1.0, including mock-only gateway recovery. Lint, type checking, builds and 19 mocked browser cases passed. All seven Rails browser tests passed on both candidates with public error rendering. In development mode the history assertion also counted a hidden Rails diagnostic textarea on the denied page. The original lock and both candidates returned the same 404 without the CRM board or inspector. The throttle test required an active Rails cache. No application or test code changed. Keep security acceptance and publication on hold pending independent review. Addressable, Puma, earlier source and credential warnings and the separate R0-C gateway lock-order issue remain open.
+
 ## DFS RevenueOS · R0-A and R0-B · 17 December 2026
 
 [Engineering baseline](reports/REVENUEOS_R0A_ENGINEERING_BASELINE_REPORT.md) recorded at `8d0d5e830713fc1eaa23a1174822c120070a6c02`. [Geographic admission guard](reports/REVENUEOS_R0B_GEOGRAPHIC_ADMISSION_GUARD_REPORT.md) implementation at `20975d8a276bfe14a914250d38bc78af5ccd31cc`. Local checkpoints only. All six reported false admissions reproduced on 4B.3B.2 and denied on the candidate. The 42 synthetic intake cases, five boundary checks, earlier 25-case evaluator and focused regressions passed. The separate independent holdout was unavailable. Independent review and owner authorization remain required. The gateway claim/revision lock issue stays open for R0-C. No later stage started.
