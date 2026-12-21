@@ -1,8 +1,16 @@
 # Progress
 
+## DFS RevenueOS · R0-SEC-F.2 · 21 December 2026
+
+Addressable 2.10.0 (67e2b6ed) and Puma 8.0.4 (9c929686) cleared 14 Addressable and two Puma advisory matches in the local scans. The refreshed Trivy baseline also flagged two Crass 1.0.8 advisories that remain open. Both candidate locks preserved all four F.1 fixes and seven platform declarations. Only x86_64-linux ran with Ruby 4.0.10, Bundler 4.1.0 and Rails 8.1.4.1.
+
+Both candidates passed the isolated application and mock recovery checks and all seven Rails-backed browser cases with public errors. The combined detailed-error run passed six of seven. Separate Back-navigation observations on the starting lock and both candidates returned 404 with one hidden Rails diagnostic textarea. The combined public-error observation returned 404 with zero selector matches. The original assertion remains in place. Lint, type checking and both builds passed. Mocked Playwright passed 19 of 19 on repeat after one initial legacy-case failure.
+
+Local conditional pass pending independent review. Verify shared-cache throttling across processes and test the intended release platform. Security acceptance, publication and deployment remain on hold. Source, credential and infrastructure warnings, the R0-B holdout and the R0-C gateway lock-order issue remain open.
+
 ## DFS RevenueOS · R0-SEC-F.1 · 18 December 2026
 
-Rack 3.2.9, rack-protection 4.2.2, websocket-driver 0.9.2 and websocket-extensions 0.2.0 cleared the 14 targeted package/advisory matches in the local scans. All seven locked platforms were preserved. The Rack-only and combined bundles passed the isolated PostgreSQL regressions on Ruby 4.0.10 and Bundler 4.1.0, including mock-only gateway recovery. Lint, type checking, builds and 19 mocked browser cases passed. All seven Rails browser tests passed on both candidates with public error rendering. In development mode the history assertion also counted a hidden Rails diagnostic textarea on the denied page. The original lock and both candidates returned the same 404 without the CRM board or inspector. The throttle test required an active Rails cache. No application or test code changed. Keep security acceptance and publication on hold pending independent review. Addressable, Puma, earlier source and credential warnings and the separate R0-C gateway lock-order issue remain open.
+Rack 3.2.9, rack-protection 4.2.2, websocket-driver 0.9.2 and websocket-extensions 0.2.0 cleared the 14 targeted package/advisory matches in the local scans. All seven locked platforms were preserved. The Rack-only and combined bundles passed the isolated PostgreSQL regressions on Ruby 4.0.10 and Bundler 4.1.0, including mock-only gateway recovery. Lint, type checking, builds and 19 mocked browser cases passed. All seven Rails browser tests passed on both candidates with public error rendering. The detailed-error browser run counted one extra element after Back. Separate request checks found a hidden Rails diagnostic textarea, but the original failed browser DOM was not retained. The original lock and both candidates returned the same 404 without the CRM board or inspector. The throttle test required an active Rails cache. No application or test code changed. Keep security acceptance and publication on hold pending independent review. Addressable, Puma, earlier source and credential warnings and the separate R0-C gateway lock-order issue remain open.
 
 ## DFS RevenueOS · R0-A and R0-B · 17 December 2026
 
