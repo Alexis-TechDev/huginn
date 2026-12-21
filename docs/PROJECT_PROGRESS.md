@@ -1,5 +1,13 @@
 # Progress
 
+## DFS RevenueOS · R0-SEC-F.2B Crass · 21 December 2026
+
+Crass moved from 1.0.8 to 1.0.10 through a one-line lockfile correction. The frozen x86_64 Linux bundle preserved all seven lockfile platform declarations and every other version. On the verified December 21 Trivy database, six package/advisory pairs fell to four. GHSA-cpc4-vxpc-8mf7 and GHSA-r354-rvfx-wqvc cleared, and no pair was added. The open dependency findings are the two Action Text Trix advisories, JWT and OmniAuth. Prioritize the High Trix advisory in the next separately approved review.
+
+The synthetic scenario display and import preview, sanitizer, authentication, tenant isolation, geographic admission and discovery, source attribution, and mock communication checks passed. The existing scoped RSpec suite passed 31 examples. Lint, type checking, both builds, 19 mocked browser cases and seven Rails-backed public-error cases passed. The detailed-error diagnostic textarea and previous mocked-browser failure still qualify the browser evidence.
+
+Conditional pass for local Linux development pending independent review. Security acceptance, publication and deployment remain on hold. Six platforms remain unverified. Fifteen Brakeman warnings, 15 Semgrep findings, four unresolved credential candidates and four infrastructure warnings remain open, along with shared-cache and multi-process throttling, release-target and deployed-image validation, the R0-B independent holdout and the R0-C gateway lock-order correction. Private checkpoint evidence is retained outside Git.
+
 ## DFS RevenueOS · R0-SEC-F.2 · 21 December 2026
 
 Addressable 2.10.0 (67e2b6ed) and Puma 8.0.4 (9c929686) cleared 14 Addressable and two Puma advisory matches in the local scans. The refreshed Trivy baseline also flagged two Crass 1.0.8 advisories that remain open. Both candidate locks preserved all four F.1 fixes and seven platform declarations. Only x86_64-linux ran with Ruby 4.0.10, Bundler 4.1.0 and Rails 8.1.4.1.
