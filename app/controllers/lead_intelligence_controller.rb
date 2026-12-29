@@ -1,5 +1,5 @@
 class LeadIntelligenceController < ApplicationController
-  layout 'command_centre'
+  layout false
   prepend_before_action :no_store
   before_action :workspace
   before_action :load_lead, only: [:show, :notify_lead]

@@ -573,29 +573,6 @@ function Workspace({ links }: { links: Links }) {
           ))}
         </div>
       ))}
-      <details className="legacy-tools">
-        <summary>Advanced / Legacy Tools</summary>
-        <div className="legacy-tools-links">
-          <a href={links.agents}>
-            <Icon name="agents" /> Agents
-          </a>
-          <a href={links.scenarios}>
-            <Icon name="folder" /> Scenarios
-          </a>
-          <a href={links.events}>
-            <Icon name="clock" /> Events
-          </a>
-          <a
-            href={
-              selected
-                ? `${links.crm}?${new URLSearchParams({ business: selected })}`
-                : links.crm
-            }
-          >
-            <Icon name="leads" /> Legacy Command Centre ↗
-          </a>
-        </div>
-      </details>
     </nav>
   );
 

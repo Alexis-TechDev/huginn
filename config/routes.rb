@@ -1,4 +1,13 @@
 Rails.application.routes.draw do
+  # Gate legacy Huginn and Lead Intelligence HTML routes — redirect browser navigation to DFS RevenueOS root (/)
+  legacy_html_only = lambda do |req|
+    req.format.html? || req.headers['Accept'].to_s.include?('text/html') || req.headers['Accept'].blank? || req.headers['Accept'].to_s.strip == '*/*'
+  end
+  %w[agents scenarios events credentials user_credentials services diagram diagrams jobs logs lead_intelligence].each do |legacy_prefix|
+    get "/#{legacy_prefix}", to: redirect('/', status: 302), constraints: legacy_html_only
+    get "/#{legacy_prefix}/*path", to: redirect('/', status: 302), constraints: legacy_html_only
+  end
+
   post 'integration_hooks/:public_id', to: ->(env) { LeadIntelligence::IntegrationWebhook.call(env) },
     constraints: { public_id: /[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}/ }
   post 'lead_inbound/:business/email', to: 'lead_inbound_emails#create'
