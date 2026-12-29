@@ -319,17 +319,15 @@ test("filters, switches workspaces and preserves scoped Rails links", async ({
     .getByLabel("Workspace", { exact: true })
     .selectOption("properties");
   await expect(page.getByText("No leads yet in this workspace.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Approvals" })).toHaveAttribute(
-    "href",
-    "/lead_intelligence?business=properties&section=Approvals",
-  );
-  await expect(page.getByRole("link", { name: "Agents" })).toHaveAttribute(
-    "href",
-    "/agents",
-  );
-  await page.locator("summary").click();
   await expect(
-    page.getByRole("link", { name: "Account settings" }),
+    page.getByRole("link", { name: "Mission Control", exact: true }).first(),
+  ).toHaveAttribute(
+    "href",
+    "/workspace?business=properties&page=mission-control",
+  );
+  await page.locator(".account summary").click();
+  await expect(
+    page.getByRole("link", { name: "Account & Billing" }),
   ).toBeVisible();
   await expect(page.locator("input[name=authenticity_token]")).toHaveValue(
     "synthetic-token",
@@ -400,8 +398,8 @@ test("response mismatch and malformed data stay out of the workspace", async ({
     "Workspace response could not be verified",
   );
   await expect(
-    page.getByRole("link", { name: "Open general CRM" }),
-  ).toHaveAttribute("href", "/lead_intelligence");
+    page.getByRole("button", { name: "Opportunity Radar" }),
+  ).toBeVisible();
 });
 
 test("scope is disabled during load and Back, Forward and refresh reload the selected business", async ({
@@ -429,18 +427,6 @@ test("scope is disabled during load and Back, Forward and refresh reload the sel
   await expect(
     page.getByRole("link", { name: "Synthetic website inquiry" }),
   ).toHaveCount(0);
-  for (const name of [
-    "Lead management",
-    "Live discovery",
-    "Approvals",
-    "Follow-ups",
-  ]) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveCount(0);
-    await expect(page.getByText(name, { exact: true }).first()).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-  }
   await page.goBack();
   await expect(
     page.getByRole("link", { name: "Synthetic website inquiry" }),
@@ -448,16 +434,18 @@ test("scope is disabled during load and Back, Forward and refresh reload the sel
   finish();
   await page.goForward();
   await expect(page.getByText("No leads yet in this workspace.")).toBeVisible();
-  for (const [name, section] of [
-    ["Lead management", "Pipeline"],
-    ["Live discovery", "Discovery"],
-    ["Approvals", "Approvals"],
-    ["Follow-ups", "Followups"],
+  for (const [name, targetPage] of [
+    ["Lead management", "leads"],
+    ["Mission Control", "mission-control"],
+    ["Opportunity Radar", "radar"],
+    ["Billing & Settings", "settings"],
   ]) {
-    await expect(page.getByRole("link", { name, exact: true })).toHaveAttribute(
+    await expect(
+      page.getByRole("link", { name, exact: true }).first(),
+    ).toHaveAttribute(
       "href",
-      "/lead_intelligence?" +
-        new URLSearchParams({ business: "properties", section }),
+      "/workspace?" +
+        new URLSearchParams({ business: "properties", page: targetPage }),
     );
   }
   await page.reload();

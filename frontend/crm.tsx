@@ -237,9 +237,10 @@ function LeadProfile({
             {correction.policy_revision}
           </p>
         ))}
-        <a href={lead.legacy_path}>
-          Open lead details to review geographic evidence
-        </a>
+        <p className="crm-muted">
+          Geographic admission evidence is verified server-side against the
+          active workspace policy.
+        </p>
       </Card>
       <Card className="crm-section">
         <h2>{title(lead)}</h2>
@@ -297,9 +298,12 @@ function LeadProfile({
         </dl>
         <h3>Original evidence</h3>
         <p className="crm-evidence">{lead.evidence}</p>
-        <a className="crm-link" href={lead.legacy_path}>
-          Open existing CRM lead actions
-        </a>
+        <details className="legacy-tools-inline">
+          <summary>Legacy record reference</summary>
+          <a className="crm-link" href={lead.legacy_path}>
+            Open legacy CRM record ↗
+          </a>
+        </details>
       </Card>
       <Card className="crm-section">
         <h2>Stage and follow-up</h2>

@@ -2,7 +2,20 @@ import { useState } from "react";
 import { Card, Filter, Metric, Table } from "./components";
 import type { Overview } from "./workspace-request";
 
-export function OverviewPanel({ data }: { data: Overview }) {
+function extractLeadId(path: string): string | null {
+  const match = path.match(/\/lead_intelligence\/(\d+)/);
+  return match ? match[1] : null;
+}
+
+export function OverviewPanel({
+  data,
+  leadHref,
+  onOpenLead,
+}: {
+  data: Overview;
+  leadHref?: (id: string) => string;
+  onOpenLead?: (id: string) => void;
+}) {
   const [filter, setFilter] = useState("");
   const rows = data.recent.filter((lead) =>
     [lead.title, lead.source, lead.status, lead.priority]
@@ -10,6 +23,31 @@ export function OverviewPanel({ data }: { data: Overview }) {
       .toLowerCase()
       .includes(filter.trim().toLowerCase()),
   );
+  const renderLeadLink = (lead: Overview["recent"][number]) => {
+    const id = extractLeadId(lead.path);
+    const href = id && leadHref ? leadHref(id) : lead.path;
+    return (
+      <a
+        href={href}
+        onClick={(event) => {
+          if (
+            id &&
+            onOpenLead &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            !event.altKey &&
+            event.button === 0
+          ) {
+            event.preventDefault();
+            onOpenLead(id);
+          }
+        }}
+      >
+        {lead.title || "Untitled lead"}
+      </a>
+    );
+  };
   return (
     <>
       <div className="metrics grid grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -48,7 +86,7 @@ export function OverviewPanel({ data }: { data: Overview }) {
           <ul className="mobile-leads">
             {rows.map((lead) => (
               <li key={lead.path}>
-                <a href={lead.path}>{lead.title || "Untitled lead"}</a>
+                {renderLeadLink(lead)}
                 <p>
                   Priority: {lead.priority} · Score: {lead.score} · Stage:{" "}
                   {lead.status.replaceAll("_", " ")}
@@ -61,14 +99,12 @@ export function OverviewPanel({ data }: { data: Overview }) {
           <Table headings={["Lead", "Source", "Priority", "Score", "Stage"]}>
             {rows.map((lead) => (
               <tr key={lead.path}>
-                <td>
-                  <a href={lead.path}>{lead.title || "Untitled lead"}</a>
-                </td>
+                <td>{renderLeadLink(lead)}</td>
                 <td>{lead.source}</td>
                 <td>
                   <span className="badge">{lead.priority}</span>
                 </td>
-                <td>{lead.score}</td>
+                <td className="tabular-nums">{lead.score}</td>
                 <td>{lead.status.replaceAll("_", " ")}</td>
               </tr>
             ))}
