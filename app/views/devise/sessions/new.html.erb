@@ -1,11 +1,31 @@
-<% content_for :dfs_login, 'true' %>
-<h2>Sign in</h2>
-<%= form_for(resource, as:resource_name, url:session_path(resource_name)) do |f| %>
-  <%= f.label :login, 'Username or email' %>
-  <%= f.text_field :login, autocomplete:'username', required:true %>
-  <%= f.label :password %>
-  <%= f.password_field :password, autocomplete:'current-password', required:true %>
-  <% if devise_mapping.rememberable? %><%= f.label :remember_me, class:'remember' do %><%= f.check_box :remember_me %> Remember me<% end %><% end %>
-  <%= f.submit 'Sign in' %>
+<% content_for :title, "Sign in" -%>
+<div class="ros-auth-head">
+  <p class="eyebrow">Account Access</p>
+  <h1>Sign in</h1>
+  <p>Enter your credentials to open DFS RevenueOS.</p>
+</div>
+
+<%= form_for(resource, as: resource_name, url: session_path(resource_name), html: { class: "ros-auth-form" }) do |f| %>
+  <div class="ros-auth-field">
+    <%= f.label :login, "Username or email" %>
+    <%= f.text_field :login, autofocus: true, autocomplete: "username", required: true %>
+  </div>
+
+  <div class="ros-auth-field">
+    <%= f.label :password %>
+    <%= f.password_field :password, autocomplete: "current-password", required: true %>
+  </div>
+
+  <% if devise_mapping.rememberable? %>
+    <label class="ros-auth-check">
+      <%= f.check_box :remember_me %>
+      <span>Remember me</span>
+    </label>
+  <% end %>
+
+  <%= f.submit "Sign in", class: "button primary ros-auth-submit" %>
 <% end %>
-<div class="login-links"><%= render 'devise/shared/links' %></div>
+
+<div class="ros-auth-links">
+  <%= render "devise/shared/links" %>
+</div>

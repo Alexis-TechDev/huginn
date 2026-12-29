@@ -1,89 +1,60 @@
-<% content_for :title, "Account" -%>
-
-<div class='container'>
-  <div class='row'>
-    <div class='col-md-8 col-md-offset-2'>
-      <div class='well'>
-
-        <h2>Edit <%= resource_name.to_s.humanize %></h2>
-
-        <%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, class: 'form-horizontal' }) do |f| %>
-          <%= render "devise/shared/error_messages", resource: resource %>
-
-          <div class="form-group">
-            <%= f.label :email, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.email_field :email, autofocus: true, class: 'form-control' %>
-            </div>
-          </div>
-
-          <% if devise_mapping.confirmable? && resource.pending_reconfirmation? %>
-            <div>Currently waiting confirmation for: <%= resource.unconfirmed_email %></div>
-          <% end %>
-
-          <div class="form-group">
-            <%= f.label :username, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.text_field :username, class: 'form-control' %>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <%= f.label :current_password, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.password_field :current_password, class: 'form-control' %>
-              <span class='help-inline'>We need your current password to confirm your changes.</span>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <div class="col-md-offset-4 col-md-10">
-              <%= f.submit "Update", class: "btn btn-primary" %>
-            </div>
-          </div>
-        <% end %>
-
-        <h3>Change password</h3>
-        <%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, class: 'form-horizontal' }) do |f| %>
-          <%= render "devise/shared/error_messages", resource: resource %>
-          <div class="form-group">
-            <%= f.label :current_password, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.password_field :current_password, class: 'form-control' %>
-              <span class='help-inline'>We need your current password to confirm your changes.</span>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <%= f.label :password, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.password_field :password, autocomplete: "off", class: 'form-control' %>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <%= f.label :password_confirmation, class: 'col-md-4 control-label' %>
-            <div class="col-md-6">
-              <%= f.password_field :password_confirmation, autocomplete: "off", class: 'form-control' %>
-            </div>
-          </div>
-
-          <div class="form-group">
-            <div class="col-md-offset-4 col-md-10">
-              <%= f.submit "Update", class: "btn btn-primary" %>
-            </div>
-          </div>
-
-        <% end %>
-
-        <hr>
-
-        <h3>Cancel my account</h3>
-
-        <p>Unhappy? <%= link_to "Cancel my account", registration_path(resource_name), data: { confirm: "Are you sure?" }, method: :delete %></p>
-
-        <%= link_to "Back", :back %>
-      </div>
-    </div>
-  </div>
+<% content_for :title, "Profile & Security" -%>
+<div class="ros-auth-head">
+  <p class="eyebrow">Profile &amp; Security</p>
+  <h1>Account settings</h1>
+  <p>Update your email, username, or password for DFS RevenueOS.</p>
 </div>
+
+<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, class: "ros-auth-form" }) do |f| %>
+  <%= render "devise/shared/error_messages", resource: resource %>
+
+  <div class="ros-auth-field">
+    <%= f.label :email %>
+    <%= f.email_field :email, autofocus: true, autocomplete: "email" %>
+  </div>
+
+  <% if devise_mapping.confirmable? && resource.pending_reconfirmation? %>
+    <div class="notice ros-auth-flash" role="status">
+      Currently waiting confirmation for: <%= resource.unconfirmed_email %>
+    </div>
+  <% end %>
+
+  <div class="ros-auth-field">
+    <%= f.label :username %>
+    <%= f.text_field :username, autocomplete: "username" %>
+  </div>
+
+  <div class="ros-auth-field">
+    <%= f.label :current_password %>
+    <%= f.password_field :current_password, autocomplete: "current-password" %>
+    <span class="ros-auth-help">We need your current password to confirm your changes.</span>
+  </div>
+
+  <%= f.submit "Update profile", class: "button primary ros-auth-submit" %>
+<% end %>
+
+<hr class="ros-auth-divider">
+
+<div class="ros-auth-subhead">
+  <h2>Change password</h2>
+</div>
+
+<%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { method: :put, class: "ros-auth-form" }) do |f| %>
+  <div class="ros-auth-field">
+    <%= f.label :current_password %>
+    <%= f.password_field :current_password, autocomplete: "current-password" %>
+    <span class="ros-auth-help">Enter your current password to authorize a password change.</span>
+  </div>
+
+  <div class="ros-auth-field">
+    <%= f.label :password, "New password" %>
+    <%= f.password_field :password, autocomplete: "new-password" %>
+  </div>
+
+  <div class="ros-auth-field">
+    <%= f.label :password_confirmation, "Confirm new password" %>
+    <%= f.password_field :password_confirmation, autocomplete: "new-password" %>
+  </div>
+
+  <%= f.submit "Update password", class: "button primary ros-auth-submit" %>
+<% end %>

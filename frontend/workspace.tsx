@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
-import { Card, Notice } from "./components";
+import { Notice } from "./components";
 import { ConversionSuitePanel } from "./conversion_suite";
 import { Crm } from "./crm";
 import { CustomerSuccessPanel } from "./customer_success";
@@ -19,6 +19,7 @@ import { OpportunityRadarPanel } from "./opportunity_radar";
 import { OverviewPanel } from "./overview";
 import { RevenueAutopilotPanel } from "./revenue_autopilot";
 import { SalesPipelinePanel } from "./sales_pipeline";
+import { SettingsBillingPanel } from "./settings_billing";
 import { useWorkspace } from "./workspace-request";
 import {
   GeographicTargeting,
@@ -400,6 +401,7 @@ function Workspace({ links }: { links: Links }) {
   const drawer = useRef<HTMLDialogElement>(null);
   const [deniedBusiness, setDeniedBusiness] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
+  const [accounts, setAccounts] = useState<CustomerAccountSummary[]>([]);
   const [customerAccount, setCustomerAccount] =
     useState<CustomerAccountSummary | null>(null);
   const [accountLoaded, setAccountLoaded] = useState(false);
@@ -444,10 +446,11 @@ function Workspace({ links }: { links: Links }) {
           typeof payload === "object" &&
           Array.isArray((payload as { accounts?: unknown }).accounts)
         ) {
-          const first = (payload as { accounts: unknown[] }).accounts.find(
+          const valid = (payload as { accounts: unknown[] }).accounts.filter(
             isCustomerAccountSummary,
           );
-          if (first) setCustomerAccount(first);
+          setAccounts(valid);
+          if (valid.length > 0) setCustomerAccount(valid[0]);
         }
       })
       .catch(() => {
@@ -690,148 +693,21 @@ function Workspace({ links }: { links: Links }) {
   };
 
   const renderSettings = () => (
-    <div className="settings-grid">
-      <Card>
-        <div className="panel-head">
-          <div>
-            <h2>Customer Account</h2>
-            <p>Active multi-tenant RevenueOS organization context</p>
-          </div>
-          {customerAccount && (
-            <span className="badge account-role-badge">
-              {customerAccount.role}
-            </span>
-          )}
-        </div>
-        {customerAccount ? (
-          <dl className="settings-dl">
-            <div>
-              <dt>Account name</dt>
-              <dd>{customerAccount.name}</dd>
-            </div>
-            <div>
-              <dt>Account slug</dt>
-              <dd className="tabular-nums">{customerAccount.slug}</dd>
-            </div>
-            <div>
-              <dt>Status</dt>
-              <dd>{customerAccount.status}</dd>
-            </div>
-            <div>
-              <dt>Assigned workspaces</dt>
-              <dd className="tabular-nums">
-                {customerAccount.workspace_count}
-              </dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="empty">
-            {accountLoaded
-              ? "No RevenueOS customer account is linked yet."
-              : "Loading customer account…"}
-          </p>
-        )}
-      </Card>
-
-      <Card>
-        <div className="panel-head">
-          <div>
-            <h2>Plan, Credits &amp; Financial Autonomy</h2>
-            <p>Live entitlements and minor-unit prepaid credit summary</p>
-          </div>
-        </div>
-        {billingSummary ? (
-          <dl className="settings-dl">
-            <div>
-              <dt>Current plan</dt>
-              <dd>
-                {billingSummary.subscription
-                  ? `${billingSummary.subscription.plan_name} (${billingSummary.subscription.status})`
-                  : "No active subscription"}
-              </dd>
-            </div>
-            <div>
-              <dt>Workspaces used</dt>
-              <dd className="tabular-nums">
-                {billingSummary.subscription
-                  ? `${billingSummary.subscription.workspaces_used} / ${billingSummary.subscription.business_limit ?? "Unlimited"}`
-                  : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>Prepaid service credits</dt>
-              <dd className="tabular-nums">
-                {formatCurrencyMinor(
-                  billingSummary.credits.balance_minor,
-                  billingSummary.credits.currency,
-                )}
-              </dd>
-            </div>
-            <div>
-              <dt>Default financial autonomy</dt>
-              <dd className="tabular-nums">
-                {billingSummary.budgets[0]?.financial_autonomy_level ?? "F2"}
-              </dd>
-            </div>
-          </dl>
-        ) : (
-          <p className="empty">
-            Billing summary is unavailable for this account.
-          </p>
-        )}
-      </Card>
-
-      <Card>
-        <div className="panel-head">
-          <div>
-            <h2>Assigned Workspaces</h2>
-            <p>Switch active business context from any view</p>
-          </div>
-        </div>
-        {identity?.workspaces.length ? (
-          <ul className="settings-ws-list">
-            {identity.workspaces.map((ws) => (
-              <li key={ws.key} className="settings-ws-row">
-                <div>
-                  <strong>{ws.name}</strong>
-                  <span className="settings-ws-key tabular-nums">{ws.key}</span>
-                </div>
-                {ws.key === selected ? (
-                  <span className="badge billing-status-ok">Active</span>
-                ) : (
-                  <button
-                    type="button"
-                    className="button"
-                    onClick={() => switchWorkspace(ws.key)}
-                  >
-                    Switch
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="empty">No business workspaces assigned.</p>
-        )}
-      </Card>
-
-      <Card>
-        <div className="panel-head">
-          <div>
-            <h2>Profile &amp; Password Security</h2>
-            <p>Manage Devise credentials and email confirmation</p>
-          </div>
-        </div>
-        <p className="crm-muted">
-          Signed in as <strong>{identity?.username ?? "current user"}</strong>.
-        </p>
-        <div className="settings-actions">
-          <a className="button" href={links.account}>
-            Password &amp; email settings
-          </a>
-        </div>
-      </Card>
-    </div>
+    <SettingsBillingPanel
+      accounts={accounts}
+      activeAccount={customerAccount}
+      accountLoaded={accountLoaded}
+      onSelectAccount={(slug) => {
+        const match = accounts.find((acct) => acct.slug === slug);
+        if (match) setCustomerAccount(match);
+      }}
+      activeWorkspaceKey={selected}
+      onSwitchWorkspace={(key) => switchWorkspace(key)}
+      billingSummary={billingSummary}
+      accountSettingsUrl={links.account}
+      username={identity?.username}
+      csrfToken={csrf}
+    />
   );
 
   const renderCrmSection = (crmPage: "leads" | "pipeline" | "lead") => {

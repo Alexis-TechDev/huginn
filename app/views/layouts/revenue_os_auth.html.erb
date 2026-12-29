@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><%= content_for?(:title) ? "#{yield(:title)} · DFS RevenueOS" : "DFS RevenueOS" %></title>
+    <%= csrf_meta_tags %>
+    <link rel="icon" href="/dfs-brand/icon-192.png" type="image/png">
+    <link rel="stylesheet" href="/dfs-v2/workspace.css">
+  </head>
+  <body class="workspace-page ros-auth-page">
+    <main class="ros-auth-shell">
+      <div class="ros-auth-brand">
+        <img src="/dfs-brand/icon-192.png" width="44" height="44" alt="">
+        <div>
+          <span class="ros-auth-brand-name">DFS RevenueOS</span>
+          <span class="ros-auth-brand-sub">DFS DevForge</span>
+        </div>
+      </div>
+
+      <% if user_signed_in? %>
+        <div class="ros-auth-back">
+          <%= link_to "← Back to DFS RevenueOS", root_path, class: "button" %>
+        </div>
+      <% end %>
+
+      <% if notice.present? %>
+        <div class="notice ros-auth-flash" role="status"><%= notice %></div>
+      <% end %>
+      <% if alert.present? %>
+        <div class="notice error ros-auth-flash" role="alert"><%= alert %></div>
+      <% end %>
+
+      <section class="panel ros-auth-card">
+        <%= yield %>
+      </section>
+
+      <p class="ros-auth-footer">DFS RevenueOS · Forge Skills. Build Solutions.</p>
+    </main>
+  </body>
+</html>

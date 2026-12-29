@@ -1243,3 +1243,172 @@ td a {
   display: grid;
   gap: 1rem;
 }
+
+/* UI Phase 2: Branded RevenueOS Devise Auth & Settings/Billing Panel */
+.ros-auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem;
+  background: var(--surface-canvas);
+  color: var(--text-primary);
+}
+.ros-auth-shell {
+  width: 100%;
+  max-width: 28rem;
+  display: grid;
+  gap: 1.1rem;
+}
+.ros-auth-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+}
+.ros-auth-brand-name {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+.ros-auth-brand-sub {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--accent-gold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.ros-auth-back {
+  display: flex;
+  justify-content: flex-start;
+}
+.ros-auth-card {
+  padding: 1.65rem 1.5rem;
+  display: grid;
+  gap: 1.1rem;
+}
+.ros-auth-head h1 {
+  margin: 0.25rem 0 0.35rem;
+  font-size: 1.45rem;
+}
+.ros-auth-head p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+.ros-auth-subhead h2 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.ros-auth-form {
+  display: grid;
+  gap: 0.9rem;
+}
+.ros-auth-field,
+.sb-field {
+  display: grid;
+  gap: 0.35rem;
+}
+.ros-auth-field label,
+.sb-field label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.ros-auth-field input[type="text"],
+.ros-auth-field input[type="email"],
+.ros-auth-field input[type="password"],
+.sb-field input,
+.sb-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.55rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-elevated);
+  color: var(--text-primary);
+  font-size: 0.92rem;
+}
+.ros-auth-field input:focus-visible,
+.sb-field input:focus-visible,
+.sb-field select:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+.ros-auth-help {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+.ros-auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.ros-auth-submit {
+  width: 100%;
+  justify-content: center;
+}
+.ros-auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 0.84rem;
+}
+.ros-auth-links a {
+  color: var(--accent-gold);
+  text-decoration: none;
+}
+.ros-auth-links a:hover {
+  text-decoration: underline;
+}
+.ros-auth-divider {
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 0.4rem 0;
+}
+.ros-auth-errors ul {
+  margin: 0.4rem 0 0;
+  padding-left: 1.2rem;
+}
+.ros-auth-footer {
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+.sb-root,
+.sb-stack {
+  display: grid;
+  gap: 1.1rem;
+}
+.sb-form {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 0.75rem;
+}
+.sb-token-notice {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.sb-token-code {
+  display: block;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.4rem;
+  background: var(--surface-canvas);
+  border: 1px solid var(--accent-gold);
+  color: var(--accent-gold);
+  word-break: break-all;
+  font-size: 0.82rem;
+}
+.sb-action-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}

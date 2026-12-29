@@ -1,4 +1,5 @@
 class ApplicationController < ActionController::Base
+  layout :resolve_application_layout
   before_action :authenticate_user!
   before_action :configure_permitted_parameters, if: :devise_controller?
 
@@ -15,6 +16,10 @@ class ApplicationController < ActionController::Base
   end
 
   protected
+
+  def resolve_application_layout
+    devise_controller? ? 'revenue_os_auth' : 'application'
+  end
 
   def configure_permitted_parameters
     devise_parameter_sanitizer.permit(:sign_up, keys: [:username, :email, :password, :password_confirmation, :remember_me, :invitation_code])
