@@ -108,7 +108,6 @@ Rails.application.routes.draw do
       member do
         put :deactivate
         put :activate
-        post :switch_to_user
       end
       collection do
         post :switch_back
@@ -146,5 +145,143 @@ Rails.application.routes.draw do
   scope 'workspace/:business', defaults: { format: :json } do
     resources :leads, controller: 'workspace_leads', as: :workspace_leads, only: [:index, :show, :update]
   end
+
+  namespace :api, defaults: { format: :json } do
+    namespace :v1 do
+      namespace :revenue_os do
+        resources :accounts, only: [:index], param: :slug do
+          resource :billing_summary, only: [:show]
+          resource :white_label_profile, only: [:show, :update], controller: 'white_label_profiles'
+          resources :support_access_sessions, only: [:index], controller: 'support_access_sessions' do
+            member do
+              post :approve
+              post :revoke
+            end
+          end
+          resources :invoices, only: [:index, :create], controller: 'invoices' do
+            member do
+              post :issue
+              post :void
+              post :checkout
+            end
+          end
+          resource :profitability, only: [:show], controller: 'profitability' do
+            post :reconcile
+          end
+          resources :workspaces, only: [:index, :create], param: :key do
+            resource :brain, only: [:show, :update], controller: 'brains' do
+              post 'entries', to: 'brains#create_entry'
+              post 'entries/:id/approve', to: 'brains#approve_entry'
+            end
+            resources :ai_tasks, only: [:index, :create], controller: 'ai_tasks' do
+              member do
+                post :approve
+                post :reject
+              end
+            end
+            resources :opportunities, only: [:index, :create], controller: 'opportunities' do
+              member do
+                post :qualify
+                post :disqualify
+              end
+            end
+            resources :deals, only: [:index], controller: 'deals' do
+              collection do
+                post :convert_opportunity
+              end
+              member do
+                patch :stage, action: :update_stage
+                post :notes, action: :create_note
+              end
+            end
+            resources :offerings, only: [:index, :create], controller: 'offerings'
+            resources :appointments, only: [:index, :create], controller: 'appointments' do
+              member do
+                patch :status, action: :update_status
+              end
+            end
+            resources :proposals, only: [:index, :create], controller: 'proposals' do
+              member do
+                patch :status, action: :update_status
+              end
+            end
+            resources :campaigns, only: [:index, :create], controller: 'campaigns'
+            resources :funnels, only: [:index, :create], controller: 'funnels' do
+              member do
+                post :publish
+                post :submissions, action: :create_submission
+              end
+            end
+            resources :content_assets, only: [:index, :create], controller: 'content_assets' do
+              member do
+                post :approve
+                post :schedule
+              end
+            end
+            resources :ad_accounts, only: [:index, :create], controller: 'ad_accounts'
+            resources :ad_campaigns, only: [:index, :create], controller: 'ad_campaigns' do
+              member do
+                post :launch
+                post :reconcile
+              end
+            end
+            resource :revenue_intelligence, only: [:show], controller: 'revenue_intelligence'
+            resources :renewals, only: [:index, :create], controller: 'renewals' do
+              member do
+                patch :status, action: :update_status
+              end
+            end
+            resources :expansion_signals, only: [:index, :create], controller: 'expansion_signals' do
+              member do
+                post :convert
+                post :dismiss
+              end
+            end
+            resources :voice_call_logs, only: [:index, :create], controller: 'voice_call_logs'
+            resources :agency_clients, only: [:index, :create], controller: 'agency_clients' do
+              member do
+                post :revoke
+              end
+            end
+            resources :marketplace_templates, only: [:index, :create], controller: 'marketplace_templates' do
+              member do
+                post :publish
+                post :install
+              end
+            end
+            resources :api_keys, only: [:index, :create], controller: 'api_keys' do
+              member do
+                post :revoke
+              end
+            end
+            resources :webhook_endpoints, only: [:index, :create], controller: 'webhook_endpoints' do
+              member do
+                patch :status, action: :update_status
+              end
+            end
+          end
+          resources :invitations, only: [:create, :destroy]
+        end
+        post 'invitations/accept', to: 'invitations#accept'
+        post 'webhooks/payments/:provider', to: 'payment_webhooks#receive'
+      end
+    end
+  end
+
+  namespace :platform_admin, defaults: { format: :json } do
+    post 'mfa/enroll', to: 'mfa#enroll'
+    post 'mfa/verify', to: 'mfa#verify'
+    resources :roles, only: [:index, :create] do
+      member do
+        post :revoke
+      end
+    end
+    resources :support_sessions, only: [:index, :create] do
+      member do
+        post :revoke
+      end
+    end
+  end
+
   root 'lead_intelligence#index'
 end

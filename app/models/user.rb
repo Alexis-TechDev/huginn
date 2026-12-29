@@ -3,9 +3,9 @@ class User < ActiveRecord::Base
   devise :database_authenticatable, :registerable,
          :recoverable, :rememberable, :trackable,
          :validatable, :lockable, :omniauthable,
-         *(:confirmable if ENV['REQUIRE_CONFIRMED_EMAIL'] == 'true')
+         :confirmable
 
-  INVITATION_CODES = [ENV['INVITATION_CODE'] || 'try-huginn']
+  INVITATION_CODES = [ENV['INVITATION_CODE'].to_s.strip].reject(&:empty?).freeze
 
   # Virtual attribute for authenticating by either username or email
   # This is in addition to a real persisted field like 'username'
@@ -18,16 +18,14 @@ class User < ActiveRecord::Base
               with: /\A[a-zA-Z0-9_-]{3,190}\Z/,
               message: "can only contain letters, numbers, underscores, and dashes, and must be between 3 and 190 characters in length."
             }
-  validates :invitation_code,
-            inclusion: {
-              in: INVITATION_CODES,
-              message: "is not valid",
-            },
-            if: -> {
-              !requires_no_invitation_code? && User.using_invitation_code?
-            },
-            on: :create
+  validate :invitation_code_must_match_env,
+           if: -> {
+             !requires_no_invitation_code? && User.using_invitation_code?
+           },
+           on: :create
 
+  has_many :account_memberships, class_name: 'RevenueOS::AccountMembership', dependent: :destroy, inverse_of: :user
+  has_many :customer_accounts, through: :account_memberships
   has_many :lead_intelligence_leads, class_name: 'LeadIntelligence::Lead', dependent: :destroy
   has_many :lead_intelligence_sources, class_name: 'LeadIntelligence::Source', dependent: :destroy
   has_many :lead_intelligence_memberships, class_name: 'LeadIntelligence::Membership', dependent: :destroy
@@ -83,12 +81,29 @@ class User < ActiveRecord::Base
     ENV['SKIP_INVITATION_CODE'] != 'true'
   end
 
+  def self.valid_invitation_code?(candidate)
+    expected = ENV['INVITATION_CODE'].to_s.strip
+    supplied = candidate.to_s.strip
+    return false if expected.empty? || supplied.empty?
+    return false unless expected.bytesize == supplied.bytesize
+
+    ActiveSupport::SecurityUtils.secure_compare(expected, supplied)
+  end
+
   def requires_no_invitation_code!
     @requires_no_invitation_code = true
   end
 
   def requires_no_invitation_code?
     !!@requires_no_invitation_code
+  end
+
+  private
+
+  def invitation_code_must_match_env
+    unless self.class.valid_invitation_code?(invitation_code)
+      errors.add(:invitation_code, 'is not valid')
+    end
   end
 
   def undefined_agent_types

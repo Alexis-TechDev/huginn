@@ -1,7 +1,7 @@
 class Admin::UsersController < ApplicationController
   before_action :authenticate_admin!, except: [:switch_back]
 
-  before_action :find_user, only: [:edit, :destroy, :update, :deactivate, :activate, :switch_to_user]
+  before_action :find_user, only: [:edit, :destroy, :update, :deactivate, :activate]
 
   helper_method :resource
 
@@ -77,17 +77,6 @@ class Admin::UsersController < ApplicationController
       format.html { redirect_to admin_users_path, notice: "User '#{@user.username}' was activated." }
       format.json { render json: @user, status: :ok, location: admin_users_path(@user) }
     end
-  end
-
-  # allow an admin to sign-in as any other user
-
-  def switch_to_user
-    if current_user != @user
-      old_user = current_user
-      bypass_sign_in(@user)
-      session[:original_admin_user_id] = old_user.id
-    end
-    redirect_to agents_path
   end
 
   def switch_back
