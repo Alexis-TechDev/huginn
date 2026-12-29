@@ -21,6 +21,13 @@ type DealItem = {
   notes: EngagementNoteItem[];
 };
 
+type QualifiedOpportunity = {
+  id: number;
+  title: string;
+  score_total: number;
+  prospect_company: string | null;
+};
+
 type DealsResponse = {
   deals: DealItem[];
 };
@@ -72,9 +79,20 @@ export function SalesPipelinePanel({
   const [noteBody, setNoteBody] = useState<string>("");
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const basePath = `/api/v1/revenue_os/accounts/${encodeURIComponent(
+  // Convert Qualified Opportunity -> Deal form
+  const [showConvertForm, setShowConvertForm] = useState(false);
+  const [qualifiedOpps, setQualifiedOpps] = useState<QualifiedOpportunity[]>(
+    [],
+  );
+  const [loadingOpps, setLoadingOpps] = useState(false);
+  const [selectedOppId, setSelectedOppId] = useState<string>("");
+  const [dealValueNgn, setDealValueNgn] = useState<string>("250000");
+  const [converting, setConverting] = useState(false);
+
+  const wsBase = `/api/v1/revenue_os/accounts/${encodeURIComponent(
     accountSlug,
-  )}/workspaces/${encodeURIComponent(workspaceKey)}/deals`;
+  )}/workspaces/${encodeURIComponent(workspaceKey)}`;
+  const basePath = `${wsBase}/deals`;
 
   const loadDeals = useCallback(
     async (signal?: AbortSignal) => {
@@ -110,6 +128,77 @@ export function SalesPipelinePanel({
     void loadDeals(controller.signal);
     return () => controller.abort();
   }, [loadDeals]);
+
+  useEffect(() => {
+    if (!showConvertForm) return;
+    const controller = new AbortController();
+    setLoadingOpps(true);
+    fetch(`${wsBase}/opportunities?status=qualified`, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: { opportunities?: QualifiedOpportunity[] } | null) => {
+        const list = Array.isArray(json?.opportunities)
+          ? json.opportunities
+          : [];
+        setQualifiedOpps(list);
+        setSelectedOppId(list.length > 0 ? String(list[0].id) : "");
+      })
+      .catch(() => {
+        setQualifiedOpps([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingOpps(false);
+      });
+    return () => controller.abort();
+  }, [showConvertForm, wsBase]);
+
+  async function handleConvertOpportunity(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedOppId) return;
+    setConverting(true);
+    setActionError(null);
+    try {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
+      const valueMinor = Math.round(Number(dealValueNgn) * 100);
+      const res = await fetch(`${basePath}/convert_opportunity`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify({
+          opportunity_id: Number(selectedOppId),
+          value_minor: Number.isFinite(valueMinor) ? valueMinor : 0,
+          currency: "NGN",
+        }),
+      });
+
+      if (!res.ok) {
+        let message = `Unable to convert opportunity (HTTP ${res.status}).`;
+        try {
+          const errJson = (await res.json()) as { message?: string };
+          if (errJson?.message) message = errJson.message;
+        } catch {
+          // Keep default error message
+        }
+        setActionError(message);
+        return;
+      }
+
+      setShowConvertForm(false);
+      await loadDeals();
+    } catch {
+      setActionError("Network error while converting opportunity to deal.");
+    } finally {
+      setConverting(false);
+    }
+  }
 
   async function handleStageChange(dealId: number, nextStage: string) {
     setBusyDealId(dealId);
@@ -219,6 +308,13 @@ export function SalesPipelinePanel({
             <option value="won">Won</option>
             <option value="lost">Lost</option>
           </select>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => setShowConvertForm((v) => !v)}
+          >
+            {showConvertForm ? "Cancel" : "+ Convert Opportunity"}
+          </button>
         </div>
       </div>
 
@@ -226,6 +322,59 @@ export function SalesPipelinePanel({
         <p className="mc-error" role="alert">
           {actionError}
         </p>
+      )}
+
+      {showConvertForm && (
+        <form className="inline-form" onSubmit={handleConvertOpportunity}>
+          {loadingOpps ? (
+            <p className="mc-empty">Loading qualified opportunities…</p>
+          ) : qualifiedOpps.length === 0 ? (
+            <p className="mc-empty">
+              No qualified opportunities yet. Qualify an opportunity in
+              Opportunity Radar first.
+            </p>
+          ) : (
+            <>
+              <div className="inline-form-grid">
+                <div className="sb-field">
+                  <label htmlFor="deal-opp-select">Qualified opportunity</label>
+                  <select
+                    id="deal-opp-select"
+                    value={selectedOppId}
+                    onChange={(e) => setSelectedOppId(e.target.value)}
+                  >
+                    {qualifiedOpps.map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.title} ({o.score_total}/95)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="sb-field">
+                  <label htmlFor="deal-value-ngn">Deal value (NGN)</label>
+                  <input
+                    id="deal-value-ngn"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={dealValueNgn}
+                    onChange={(e) => setDealValueNgn(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="inline-form-actions">
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={converting}
+                >
+                  {converting ? "Converting…" : "Convert to Deal"}
+                </button>
+              </div>
+            </>
+          )}
+        </form>
       )}
 
       {deals.length > 0 ? (

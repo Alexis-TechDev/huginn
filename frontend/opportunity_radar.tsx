@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type ScoreBreakdown = {
   commercial_intent?: number;
@@ -31,6 +31,15 @@ export type OpportunityRadarProps = {
   csrfToken?: string;
 };
 
+const SOURCE_CHANNELS = [
+  "manual",
+  "inbound_form",
+  "referral",
+  "social_signal",
+  "directory",
+  "partner",
+] as const;
+
 function statusBadgeClass(status: string): string {
   if (status === "qualified" || status === "converted") {
     return "badge billing-status-ok";
@@ -49,6 +58,14 @@ export function OpportunityRadarPanel({
   );
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [title, setTitle] = useState("");
+  const [sourceChannel, setSourceChannel] = useState<string>("manual");
+  const [prospectName, setProspectName] = useState("");
+  const [prospectCompany, setProspectCompany] = useState("");
+  const [locationText, setLocationText] = useState("");
+  const [signalText, setSignalText] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const basePath = `/api/v1/revenue_os/accounts/${encodeURIComponent(
@@ -89,6 +106,57 @@ export function OpportunityRadarPanel({
     void loadOpportunities(controller.signal);
     return () => controller.abort();
   }, [loadOpportunities]);
+
+  async function handleCreateOpportunity(event: FormEvent) {
+    event.preventDefault();
+    setCreating(true);
+    setActionError(null);
+    try {
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
+      const res = await fetch(basePath, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify({
+          title: title.trim(),
+          source_channel: sourceChannel,
+          prospect_name: prospectName.trim() || undefined,
+          prospect_company: prospectCompany.trim() || undefined,
+          location_text: locationText.trim() || undefined,
+          signal_text: signalText.trim(),
+        }),
+      });
+
+      if (!res.ok) {
+        let message = `Unable to log opportunity (HTTP ${res.status}).`;
+        try {
+          const errJson = (await res.json()) as { message?: string };
+          if (errJson?.message) message = errJson.message;
+        } catch {
+          // Keep default error message
+        }
+        setActionError(message);
+        return;
+      }
+
+      setTitle("");
+      setProspectName("");
+      setProspectCompany("");
+      setLocationText("");
+      setSignalText("");
+      setShowCreateForm(false);
+      await loadOpportunities();
+    } catch {
+      setActionError("Network error while logging opportunity.");
+    } finally {
+      setCreating(false);
+    }
+  }
 
   async function handleReview(id: number, action: "qualify" | "disqualify") {
     setBusyId(id);
@@ -151,6 +219,13 @@ export function OpportunityRadarPanel({
             <option value="qualified">Qualified</option>
             <option value="disqualified">Disqualified</option>
           </select>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => setShowCreateForm((v) => !v)}
+          >
+            {showCreateForm ? "Cancel" : "+ Log Opportunity"}
+          </button>
         </div>
       </div>
 
@@ -158,6 +233,86 @@ export function OpportunityRadarPanel({
         <p className="mc-error" role="alert">
           {actionError}
         </p>
+      )}
+
+      {showCreateForm && (
+        <form className="inline-form" onSubmit={handleCreateOpportunity}>
+          <div className="inline-form-grid">
+            <div className="sb-field">
+              <label htmlFor="opp-title">Opportunity title</label>
+              <input
+                id="opp-title"
+                type="text"
+                required
+                placeholder="Urgent Lekki commercial inquiry"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+            <div className="sb-field">
+              <label htmlFor="opp-channel">Source channel</label>
+              <select
+                id="opp-channel"
+                value={sourceChannel}
+                onChange={(e) => setSourceChannel(e.target.value)}
+              >
+                {SOURCE_CHANNELS.map((ch) => (
+                  <option key={ch} value={ch}>
+                    {ch.replace("_", " ")}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="sb-field">
+              <label htmlFor="opp-name">Prospect name</label>
+              <input
+                id="opp-name"
+                type="text"
+                value={prospectName}
+                onChange={(e) => setProspectName(e.target.value)}
+              />
+            </div>
+            <div className="sb-field">
+              <label htmlFor="opp-company">Prospect company</label>
+              <input
+                id="opp-company"
+                type="text"
+                value={prospectCompany}
+                onChange={(e) => setProspectCompany(e.target.value)}
+              />
+            </div>
+            <div className="sb-field">
+              <label htmlFor="opp-location">Location</label>
+              <input
+                id="opp-location"
+                type="text"
+                placeholder="Lagos, Nigeria"
+                value={locationText}
+                onChange={(e) => setLocationText(e.target.value)}
+              />
+            </div>
+          </div>
+          <div className="sb-field">
+            <label htmlFor="opp-signal">Commercial signal / buyer intent</label>
+            <textarea
+              id="opp-signal"
+              rows={3}
+              required
+              placeholder="Paste buyer inquiry, budget, urgency, and requirements for 95-pt scoring..."
+              value={signalText}
+              onChange={(e) => setSignalText(e.target.value)}
+            />
+          </div>
+          <div className="inline-form-actions">
+            <button
+              type="submit"
+              className="button primary"
+              disabled={creating}
+            >
+              {creating ? "Scoring & Saving…" : "Score & Log Opportunity"}
+            </button>
+          </div>
+        </form>
       )}
 
       {opportunities.length > 0 ? (
