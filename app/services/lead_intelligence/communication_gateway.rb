@@ -143,9 +143,12 @@ module LeadIntelligence
 
     def self.cancel_scope!(scope, actor: nil, reason:)
       scope.where(status:%w[draft queued]).find_each do |intent|
-        Outbox.where(intent_id:intent.id,status:'pending').update_all(status:'canceled',reason:reason,updated_at:Time.current)
-        intent.update!(status:'canceled',approval_digest:nil,approver_id:nil,approved_at:nil)
-        audit('canceled',actor:actor,intent:intent,reason:reason)
+        intent.with_lock do
+          next unless %w[draft queued].include?(intent.status)
+          Outbox.where(intent_id:intent.id,status:'pending').update_all(status:'canceled',reason:reason,updated_at:Time.current)
+          intent.update!(status:'canceled',approval_digest:nil,approver_id:nil,approved_at:nil)
+          audit('canceled',actor:actor,intent:intent,reason:reason)
+        end
       end
     end
 
@@ -174,45 +177,54 @@ module LeadIntelligence
         return 'disabled'
       end
       raise Denied, 'Dispatch must run outside a caller transaction' if ActiveRecord::Base.connection.transaction_open?
-      claimed = box.with_lock do
-        next false unless box.status == 'pending'
-        box.update!(status:'claimed',attempts:1)
-        audit('claimed',actor:actor,intent:intent)
-        true
+      claimed = intent.with_lock do
+        box.with_lock do
+          next false unless box.status == 'pending'
+          box.update!(status:'claimed',attempts:1)
+          audit('claimed',actor:actor,intent:intent)
+          true
+        end
       end
       return box.reload.status unless claimed
       # Claim commits first. A crash thereafter is uncertain and is never resent.
       Stop.find_by!(name:'global').with_lock do
-        box.reload
-        return box.status unless box.status == 'claimed'
         policy = Policy.find_by(business:intent.business)
         unless policy
-          box.update!(status:'canceled',reason:'policy_missing')
-          intent.update!(status:'canceled')
-          audit('policy_denied',actor:actor,intent:intent,reason:'policy_missing')
-          return 'canceled'
-        end
-        policy.with_lock do
-          Lead.find(intent.lead_id).with_lock do |unused|
-            lead = Lead.find(intent.lead_id)
-            intent.reload
-            data = payload(intent)
-            unless allowed?(actor, policy, intent, lead, data, box)
-              box.update!(status:'canceled',reason:'dispatch_policy')
+          intent.with_lock do
+            box.with_lock do
+              return box.status unless box.status == 'claimed'
+              box.update!(status:'canceled',reason:'policy_missing')
               intent.update!(status:'canceled')
-              audit('policy_denied',actor:actor,intent:intent,reason:'dispatch_policy')
+              audit('policy_denied',actor:actor,intent:intent,reason:'policy_missing')
               return 'canceled'
             end
-            begin
-              receipt = transport.deliver(data,key:"dfs:#{intent.business}:#{intent.id}:#{box.revision}")
-              raise Denied unless receipt.is_a?(String) && receipt.match?(/\Amock-[a-f0-9]{24}\z/)
-              box.update!(status:'succeeded',receipt:receipt)
-              intent.update!(status:'succeeded')
-              audit('dispatched',actor:actor,intent:intent)
-            rescue StandardError
-              box.update!(status:'uncertain',reason:'transport_unconfirmed')
-              intent.update!(status:'uncertain')
-              audit('uncertain',actor:actor,intent:intent)
+          end
+        end
+        policy.with_lock do
+          Lead.find(intent.lead_id).with_lock do |_unused|
+            lead = Lead.find(intent.lead_id)
+            intent.with_lock do
+              box.with_lock do
+                return box.status unless box.status == 'claimed'
+                data = payload(intent)
+                unless allowed?(actor, policy, intent, lead, data, box)
+                  box.update!(status:'canceled',reason:'dispatch_policy')
+                  intent.update!(status:'canceled')
+                  audit('policy_denied',actor:actor,intent:intent,reason:'dispatch_policy')
+                  return 'canceled'
+                end
+                begin
+                  receipt = transport.deliver(data,key:"dfs:#{intent.business}:#{intent.id}:#{box.revision}")
+                  raise Denied unless receipt.is_a?(String) && receipt.match?(/\Amock-[a-f0-9]{24}\z/)
+                  box.update!(status:'succeeded',receipt:receipt)
+                  intent.update!(status:'succeeded')
+                  audit('dispatched',actor:actor,intent:intent)
+                rescue StandardError
+                  box.update!(status:'uncertain',reason:'transport_unconfirmed')
+                  intent.update!(status:'uncertain')
+                  audit('uncertain',actor:actor,intent:intent)
+                end
+              end
             end
           end
         end
@@ -245,11 +257,13 @@ module LeadIntelligence
       intent = Intent.find_by!(id:box.intent_id,business:business)
       raise Denied unless %w[succeeded canceled].include?(outcome) && receipt.is_a?(String) && receipt.match?(/\Amock-[a-f0-9]{24}\z/)
       Stop.find_by!(name:'global').with_lock do
-        box.with_lock do
-          raise Denied unless %w[claimed uncertain].include?(box.status)
-          box.update!(status:outcome,receipt:receipt,reason:'reviewed_mock_receipt')
-          intent.update!(status:outcome)
-          audit('reconciled',actor:actor,intent:intent)
+        intent.with_lock do
+          box.with_lock do
+            raise Denied unless %w[claimed uncertain].include?(box.status)
+            box.update!(status:outcome,receipt:receipt,reason:'reviewed_mock_receipt')
+            intent.update!(status:outcome)
+            audit('reconciled',actor:actor,intent:intent)
+          end
         end
       end
     end
