@@ -1448,3 +1448,128 @@ td a {
   justify-content: flex-end;
   gap: 0.55rem;
 }
+
+/* UI Phase 4: Isolated Platform Administration Surface */
+.pa-body {
+  min-height: 100vh;
+  margin: 0;
+  background: #0a0a0d;
+  color: var(--text-primary);
+}
+.pa-banner {
+  background: linear-gradient(90deg, #1b0b10 0%, #120c10 55%, #19130a 100%);
+  border-bottom: 2px solid #9e2a2b;
+  padding: 0.9rem 1.5rem;
+}
+.pa-banner-inner {
+  max-width: 72rem;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.pa-brand {
+  display: grid;
+  gap: 0.3rem;
+}
+.pa-brand-badge {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  background: rgba(158, 42, 43, 0.28);
+  border: 1px solid #c94a4a;
+  color: #f8d4d4;
+}
+.pa-brand-title {
+  margin: 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+}
+.pa-signout-form {
+  margin: 0;
+}
+.pa-signout-btn {
+  border-color: rgba(201, 74, 74, 0.55);
+}
+.pa-main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+.pa-shell {
+  display: grid;
+  gap: 1.25rem;
+}
+.pa-panel {
+  border-color: rgba(158, 42, 43, 0.35);
+}
+.pa-status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.pa-label {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  margin-bottom: 0.35rem;
+}
+.pa-role-pills,
+.pa-status-badges,
+.pa-mode-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.pa-role-badge {
+  background: rgba(201, 162, 39, 0.14);
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  color: var(--accent-gold);
+}
+.pa-notice {
+  margin: 0;
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(201, 162, 39, 0.45);
+  background: rgba(201, 162, 39, 0.1);
+  color: var(--text-primary);
+  font-size: 0.88rem;
+}
+.pa-secret-panel {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid #c94a4a;
+  background: rgba(158, 42, 43, 0.14);
+}
+.pa-secret-block {
+  display: grid;
+  gap: 0.25rem;
+}
+.pa-recovery-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.45rem;
+}
+.pa-recovery-grid li {
+  padding: 0.4rem 0.55rem;
+  border-radius: 0.4rem;
+  background: var(--surface-canvas);
+  border: 1px solid var(--border-subtle);
+  text-align: center;
+}

@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "esbuild --bundle --minify --format=iife --target=es2020 --outfile=tmp/build/url-polyfill.js build/url-polyfill-entry.js",
-    "build:workspace": "esbuild frontend/workspace.tsx --bundle --minify --format=esm --target=es2022 --outfile=public/dfs-v2/workspace.js && tailwindcss -i frontend/style.css -o public/dfs-v2/workspace.css --minify",
+    "build:workspace": "esbuild frontend/workspace.tsx --bundle --minify --format=esm --target=es2022 --outfile=public/dfs-v2/workspace.js && esbuild frontend/platform_admin.tsx --bundle --minify --format=esm --target=es2022 --outfile=public/dfs-v2/platform_admin.js && tailwindcss -i frontend/style.css -o public/dfs-v2/workspace.css --minify",
     "typecheck:workspace": "tsc --project frontend/tsconfig.json",
     "lint:workspace": "prettier --check frontend",
     "test:workspace": "playwright test --config frontend/playwright.config.ts"

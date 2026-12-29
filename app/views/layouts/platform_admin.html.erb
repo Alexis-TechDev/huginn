@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>DFS RevenueOS — Platform Administration (Isolated Surface)</title>
+    <%= csrf_meta_tags %>
+    <link rel="stylesheet" href="/dfs-v2/workspace.css" />
+  </head>
+  <body class="pa-body">
+    <header class="pa-banner" role="banner">
+      <div class="pa-banner-inner">
+        <div class="pa-brand">
+          <span class="pa-brand-badge">PRIVILEGED · ISOLATED SURFACE</span>
+          <h1 class="pa-brand-title">
+            DFS RevenueOS — Platform Administration (Isolated Surface)
+          </h1>
+        </div>
+        <div class="pa-banner-actions">
+          <%= button_to "Sign Out",
+                        destroy_user_session_path,
+                        method: :delete,
+                        class: "button pa-signout-btn",
+                        form_class: "pa-signout-form" %>
+        </div>
+      </div>
+    </header>
+    <main class="pa-main" role="main">
+      <%= yield %>
+    </main>
+    <script type="module" src="/dfs-v2/platform_admin.js"></script>
+  </body>
+</html>

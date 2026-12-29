@@ -1,0 +1,6 @@
+<div
+  id="platform-admin-root"
+  data-role="<%= @active_platform_roles.join(',') %>"
+  data-mfa-enrolled="<%= @mfa_enrolled ? 'true' : 'false' %>"
+  data-mfa-verified="<%= @mfa_verified ? 'true' : 'false' %>"
+></div>

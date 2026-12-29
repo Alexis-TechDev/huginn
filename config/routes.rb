@@ -269,6 +269,7 @@ Rails.application.routes.draw do
   end
 
   namespace :platform_admin, defaults: { format: :json } do
+    get '/', to: 'dashboard#show', as: :dashboard, defaults: { format: :html }
     post 'mfa/enroll', to: 'mfa#enroll'
     post 'mfa/verify', to: 'mfa#verify'
     resources :roles, only: [:index, :create] do
