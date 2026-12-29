@@ -1573,3 +1573,32 @@ td a {
   border: 1px solid var(--border-subtle);
   text-align: center;
 }
+.pa-nav-tabs {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-subtle);
+}
+.pa-feature-picker {
+  display: grid;
+  gap: 0.45rem;
+}
+.pa-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: 0.4rem 0.75rem;
+}
+.pa-version-list {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 0 0;
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  gap: 0.45rem;
+}
+.pa-version-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+}

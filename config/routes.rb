@@ -282,6 +282,13 @@ Rails.application.routes.draw do
         post :revoke
       end
     end
+    resources :plans, only: [:index, :create] do
+      member do
+        post :versions, action: :create_version
+      end
+    end
+    resources :accounts, only: [:index, :update]
+    resources :users, only: [:index, :create]
   end
 
   root 'workspace#show'
