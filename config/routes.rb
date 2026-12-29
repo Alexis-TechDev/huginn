@@ -283,5 +283,5 @@ Rails.application.routes.draw do
     end
   end
 
-  root 'lead_intelligence#index'
+  root 'workspace#show'
 end
