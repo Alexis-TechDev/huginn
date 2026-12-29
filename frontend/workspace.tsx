@@ -1,8 +1,16 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Notice } from "./components";
+import { ConversionSuitePanel } from "./conversion_suite";
 import { Crm } from "./crm";
+import { CustomerSuccessPanel } from "./customer_success";
+import { EcosystemSuitePanel } from "./ecosystem_suite";
+import { GrowthStudioPanel } from "./growth_studio";
+import { MissionControlPanel } from "./mission_control";
+import { OpportunityRadarPanel } from "./opportunity_radar";
 import { OverviewPanel } from "./overview";
+import { RevenueAutopilotPanel } from "./revenue_autopilot";
+import { SalesPipelinePanel } from "./sales_pipeline";
 import { useWorkspace } from "./workspace-request";
 import {
   GeographicTargeting,
@@ -50,14 +58,166 @@ function Icon({ name }: { name: keyof typeof iconPaths }) {
   );
 }
 
+type ThemeMode = "system" | "dark" | "light";
+
+type CustomerAccountSummary = {
+  id: number;
+  slug: string;
+  name: string;
+  status: string;
+  role: string;
+  workspace_count: number;
+};
+
+type BillingSubscriptionSummary = {
+  plan_code: string;
+  plan_name: string;
+  version_number: number;
+  status: string;
+  entitled: boolean;
+  billing_cycle: string;
+  business_limit: number | null;
+  workspaces_used: number;
+  remaining_workspaces: number | null;
+  feature_keys: string[];
+};
+
+type BillingBudgetSummary = {
+  id: number;
+  name: string;
+  currency: string;
+  limit_minor: number;
+  reserved_minor: number;
+  spent_minor: number;
+  available_minor: number;
+  financial_autonomy_level: string;
+  status: string;
+};
+
+type BillingSummary = {
+  account: { slug: string; name: string; status: string };
+  subscription: BillingSubscriptionSummary | null;
+  credits: { currency: string; balance_minor: number };
+  budgets: BillingBudgetSummary[];
+};
+
+function formatCurrencyMinor(amountMinor: number, currency: string): string {
+  const major = amountMinor / 100;
+  try {
+    return `${currency} ${new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(major)}`;
+  } catch {
+    return `${currency} ${major.toFixed(2)}`;
+  }
+}
+
+const THEME_STORAGE_KEY = "dfs_revenueos_theme";
+
+function readStoredTheme(): ThemeMode {
+  try {
+    const raw = localStorage.getItem(THEME_STORAGE_KEY);
+    if (raw === "light" || raw === "dark" || raw === "system") return raw;
+  } catch {
+    // Ignore storage access errors in restricted environments
+  }
+  return "system";
+}
+
+function isCustomerAccountSummary(
+  value: unknown,
+): value is CustomerAccountSummary {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.id === "number" &&
+    typeof candidate.slug === "string" &&
+    typeof candidate.name === "string" &&
+    typeof candidate.role === "string"
+  );
+}
+
 function Workspace({ links }: { links: Links }) {
   const { state, identity, switchWorkspace, retry, handleCrmDenial } =
     useWorkspace(links.overview, links.crm, links.timeoutMs);
   const drawer = useRef<HTMLDialogElement>(null);
   const [deniedBusiness, setDeniedBusiness] = useState<string | null>(null);
+  const [theme, setTheme] = useState<ThemeMode>(readStoredTheme);
+  const [customerAccount, setCustomerAccount] =
+    useState<CustomerAccountSummary | null>(null);
+  const [billingSummary, setBillingSummary] = useState<BillingSummary | null>(
+    null,
+  );
   const csrf = document.querySelector<HTMLMetaElement>(
     'meta[name="csrf-token"]',
   )?.content;
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage persistence errors
+    }
+  }, [theme]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/revenue_os/accounts", {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: unknown) => {
+        if (
+          payload &&
+          typeof payload === "object" &&
+          Array.isArray((payload as { accounts?: unknown }).accounts)
+        ) {
+          const first = (payload as { accounts: unknown[] }).accounts.find(
+            isCustomerAccountSummary,
+          );
+          if (first) setCustomerAccount(first);
+        }
+      })
+      .catch(() => {
+        // Fail silently when accounts API is unavailable or unauthenticated
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!customerAccount) {
+      setBillingSummary(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetch(
+      `/api/v1/revenue_os/accounts/${encodeURIComponent(customerAccount.slug)}/billing_summary`,
+      {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+        signal: controller.signal,
+      },
+    )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload: unknown) => {
+        if (
+          payload &&
+          typeof payload === "object" &&
+          "credits" in payload &&
+          "budgets" in payload
+        ) {
+          setBillingSummary(payload as BillingSummary);
+        }
+      })
+      .catch(() => {
+        // Fail silently when billing summary is unavailable
+      });
+    return () => controller.abort();
+  }, [customerAccount]);
 
   useEffect(() => {
     const desktop = matchMedia("(min-width: 62.001rem)");
@@ -147,7 +307,7 @@ function Workspace({ links }: { links: Links }) {
     <div className="brand">
       <img src="/dfs-brand/icon-192.png" width="38" height="38" alt="" />
       <span>
-        DFS Lead Intelligence<small>DFS DevForge</small>
+        DFS RevenueOS<small>DFS DevForge</small>
       </span>
     </div>
   );
@@ -206,6 +366,28 @@ function Workspace({ links }: { links: Links }) {
               ))}
             </select>
           </div>
+          {customerAccount && (
+            <div className="account-context" aria-label="Customer account">
+              <span className="account-context-name">
+                {customerAccount.name}
+              </span>
+              <span className="badge account-role-badge">
+                {customerAccount.role}
+              </span>
+            </div>
+          )}
+          <div className="theme-switcher">
+            <label htmlFor="theme-select">Theme</label>
+            <select
+              id="theme-select"
+              value={theme}
+              onChange={(event) => setTheme(event.target.value as ThemeMode)}
+            >
+              <option value="system">System</option>
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
           {identity && (
             <details className="account">
               <summary>{identity.username}</summary>
@@ -255,6 +437,60 @@ function Workspace({ links }: { links: Links }) {
               <span aria-hidden="true">↗</span>
             </a>
           </div>
+          {billingSummary && (
+            <section
+              className="panel billing-strip"
+              aria-label="Plan and credits summary"
+            >
+              <div className="billing-item">
+                <span className="billing-label">Plan</span>
+                <span className="billing-value">
+                  {billingSummary.subscription
+                    ? billingSummary.subscription.plan_name
+                    : "No active plan"}
+                  {billingSummary.subscription && (
+                    <span
+                      className={`badge ${
+                        billingSummary.subscription.entitled
+                          ? "billing-status-ok"
+                          : "billing-status-warn"
+                      }`}
+                    >
+                      {billingSummary.subscription.status}
+                    </span>
+                  )}
+                </span>
+              </div>
+              {billingSummary.subscription && (
+                <div className="billing-item">
+                  <span className="billing-label">Workspaces</span>
+                  <span className="billing-value tabular-nums">
+                    {billingSummary.subscription.workspaces_used} /{" "}
+                    {billingSummary.subscription.business_limit ?? "Unlimited"}
+                  </span>
+                </div>
+              )}
+              <div className="billing-item">
+                <span className="billing-label">Prepaid credits</span>
+                <span className="billing-value tabular-nums">
+                  {formatCurrencyMinor(
+                    billingSummary.credits.balance_minor,
+                    billingSummary.credits.currency,
+                  )}
+                </span>
+              </div>
+              {billingSummary.budgets.length > 0 && (
+                <div className="billing-item">
+                  <span className="billing-label">Financial autonomy</span>
+                  <span className="billing-value">
+                    <span className="badge account-role-badge tabular-nums">
+                      {billingSummary.budgets[0].financial_autonomy_level}
+                    </span>
+                  </span>
+                </div>
+              )}
+            </section>
+          )}
           {state.kind === "loading" && (
             <Notice title="Loading overview">
               <p>Retrieving workspace data…</p>
@@ -326,7 +562,55 @@ function Workspace({ links }: { links: Links }) {
               }}
             />
           ) : (
-            data && <OverviewPanel key={selected} data={data} />
+            data && (
+              <>
+                <OverviewPanel key={selected} data={data} />
+                {customerAccount && selected && (
+                  <>
+                    <MissionControlPanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <OpportunityRadarPanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <SalesPipelinePanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <ConversionSuitePanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <GrowthStudioPanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <RevenueAutopilotPanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <CustomerSuccessPanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                    <EcosystemSuitePanel
+                      accountSlug={customerAccount.slug}
+                      workspaceKey={selected}
+                      csrfToken={csrf}
+                    />
+                  </>
+                )}
+              </>
+            )
           )}
         </main>
       </div>
