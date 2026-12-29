@@ -1,2 +1,4 @@
 # Shared agent instructions
 Follow AGENTS.md and docs/MASTER_BLUEPRINT.md. Coordinate with Codex through commits and docs/PROJECT_PROGRESS.md. Review security, architecture and tests; avoid concurrent edits to the same files. Do not expose secrets or execute live campaigns without authorization.
+
+**DFS RevenueOS documentation reference (non-destructive pointer, `C6`):** Reconciled DFS RevenueOS documentation is indexed in [docs/revenueos/README.md](docs/revenueos/README.md) (R0-D reconciled inventory — awaiting final owner review and acceptance). Earlier Codex-specific coordination and model references are preserved as historical provenance alongside current development operating guidance in [docs/revenueos/DEVELOPMENT_ROADMAP.md](docs/revenueos/DEVELOPMENT_ROADMAP.md).
