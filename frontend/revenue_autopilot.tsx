@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 type IntelligenceMetrics = {
   pipeline: {
@@ -51,6 +51,16 @@ type AdCampaignItem = {
   status: string;
 };
 
+type BudgetAllocationItem = {
+  id: number;
+  name: string;
+  currency: string;
+  cap_minor: number;
+  reserved_minor: number;
+  spent_minor: number;
+  financial_autonomy_level: string;
+};
+
 type AutopilotTab = "intelligence" | "paid";
 
 export type RevenueAutopilotProps = {
@@ -93,13 +103,33 @@ export function RevenueAutopilotPanel({
   const [metrics, setMetrics] = useState<IntelligenceMetrics | null>(null);
   const [adAccounts, setAdAccounts] = useState<AdAccountItem[] | null>(null);
   const [adCampaigns, setAdCampaigns] = useState<AdCampaignItem[] | null>(null);
+  const [budgets, setBudgets] = useState<BudgetAllocationItem[]>([]);
   const [activeTab, setActiveTab] = useState<AutopilotTab>("intelligence");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
-  const basePath = `/api/v1/revenue_os/accounts/${encodeURIComponent(
+  // Connect ad account form
+  const [showAccountForm, setShowAccountForm] = useState(false);
+  const [accPlatform, setAccPlatform] = useState("meta");
+  const [accName, setAccName] = useState("");
+  const [accExternalId, setAccExternalId] = useState("");
+
+  // Create ad campaign form
+  const [showCampaignForm, setShowCampaignForm] = useState(false);
+  const [campAccountId, setCampAccountId] = useState("");
+  const [campBudgetId, setCampBudgetId] = useState("");
+  const [campName, setCampName] = useState("");
+  const [campObjective, setCampObjective] = useState("leads");
+  const [campTotalBudgetNgn, setCampTotalBudgetNgn] = useState("250000");
+  const [campDailyCapNgn, setCampDailyCapNgn] = useState("25000");
+
+  const accountBase = `/api/v1/revenue_os/accounts/${encodeURIComponent(
     accountSlug,
-  )}/workspaces/${encodeURIComponent(workspaceKey)}`;
+  )}`;
+  const basePath = `${accountBase}/workspaces/${encodeURIComponent(
+    workspaceKey,
+  )}`;
 
   const loadAutopilot = useCallback(
     async (signal?: AbortSignal) => {
@@ -109,10 +139,11 @@ export function RevenueAutopilotPanel({
           headers: { Accept: "application/json" },
           signal,
         };
-        const [intelRes, accRes, campRes] = await Promise.all([
+        const [intelRes, accRes, campRes, billingRes] = await Promise.all([
           fetch(`${basePath}/revenue_intelligence`, opts),
           fetch(`${basePath}/ad_accounts`, opts),
           fetch(`${basePath}/ad_campaigns`, opts),
+          fetch(`${accountBase}/billing_summary`, opts),
         ]);
 
         if (!intelRes.ok || !accRes.ok || !campRes.ok) {
@@ -148,13 +179,25 @@ export function RevenueAutopilotPanel({
         setMetrics(intelJson.metrics);
         setAdAccounts(accJson.ad_accounts);
         setAdCampaigns(campJson.ad_campaigns);
+        if (billingRes.ok) {
+          try {
+            const billingJson = (await billingRes.json()) as {
+              budgets?: BudgetAllocationItem[];
+            };
+            if (Array.isArray(billingJson?.budgets)) {
+              setBudgets(billingJson.budgets);
+            }
+          } catch {
+            // Optional budget dropdown; ignore parse issues
+          }
+        }
       } catch {
         setMetrics(null);
         setAdAccounts(null);
         setAdCampaigns(null);
       }
     },
-    [basePath],
+    [accountBase, basePath],
   );
 
   useEffect(() => {
@@ -163,6 +206,103 @@ export function RevenueAutopilotPanel({
     void loadAutopilot(controller.signal);
     return () => controller.abort();
   }, [loadAutopilot]);
+
+  async function createResource(
+    key: string,
+    path: string,
+    body: Record<string, unknown>,
+  ): Promise<boolean> {
+    setBusyKey(key);
+    setActionError(null);
+    setStatusNotice(null);
+    try {
+      const headers: Record<string, string> = {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      };
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+
+      const res = await fetch(`${basePath}${path}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers,
+        body: JSON.stringify(body),
+      });
+
+      if (!res.ok) {
+        let message = `Unable to save paid acquisition item (HTTP ${res.status}).`;
+        try {
+          const errJson = (await res.json()) as { message?: string };
+          if (errJson?.message) message = errJson.message;
+        } catch {
+          // Keep default error message
+        }
+        setActionError(message);
+        return false;
+      }
+
+      await loadAutopilot();
+      return true;
+    } catch {
+      setActionError("Network error while saving paid acquisition item.");
+      return false;
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
+  async function handleConnectAdAccount(event: FormEvent) {
+    event.preventDefault();
+    const ok = await createResource("ad_account:create", "/ad_accounts", {
+      platform: accPlatform,
+      account_name: accName.trim(),
+      external_account_id: accExternalId.trim(),
+      currency: "NGN",
+      status: "connected",
+    });
+    if (ok) {
+      setAccName("");
+      setAccExternalId("");
+      setShowAccountForm(false);
+      setStatusNotice("Customer ad account connected (offline metadata only).");
+    }
+  }
+
+  async function handleCreateAdCampaign(event: FormEvent) {
+    event.preventDefault();
+    const selectedAccountId = Number.parseInt(
+      campAccountId || String(adAccounts?.[0]?.id ?? ""),
+      10,
+    );
+    const selectedBudgetId = Number.parseInt(
+      campBudgetId || String(budgets[0]?.id ?? ""),
+      10,
+    );
+    const totalMinor = Math.max(
+      0,
+      Math.round((Number.parseFloat(campTotalBudgetNgn) || 0) * 100),
+    );
+    const dailyMinor = Math.max(
+      0,
+      Math.round((Number.parseFloat(campDailyCapNgn) || 0) * 100),
+    );
+    const ok = await createResource("ad_campaign:create", "/ad_campaigns", {
+      ad_account_id: selectedAccountId,
+      budget_allocation_id: selectedBudgetId,
+      name: campName.trim(),
+      objective: campObjective,
+      currency: "NGN",
+      total_budget_minor: totalMinor,
+      daily_cap_minor: dailyMinor,
+    });
+    if (ok) {
+      setCampName("");
+      setCampTotalBudgetNgn("250000");
+      setCampDailyCapNgn("25000");
+      setShowCampaignForm(false);
+      setStatusNotice("SpendingGuard ad campaign drafted.");
+    }
+  }
 
   async function reconcileCampaign(campaignId: number, commitSpend: boolean) {
     const key = `reconcile:${campaignId}:${commitSpend ? "commit" : "release"}`;
@@ -253,6 +393,11 @@ export function RevenueAutopilotPanel({
           {actionError}
         </p>
       )}
+      {statusNotice && (
+        <p className="mc-meta" role="status">
+          {statusNotice}
+        </p>
+      )}
 
       {activeTab === "intelligence" && (
         <div className="ri-section">
@@ -341,7 +486,65 @@ export function RevenueAutopilotPanel({
       {activeTab === "paid" && (
         <div className="ri-section">
           <div className="mc-card">
-            <h3 className="ri-subheading">Connected Ad Accounts</h3>
+            <div className="mc-task-top">
+              <h3 className="ri-subheading">Connected Ad Accounts</h3>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => setShowAccountForm((prev) => !prev)}
+              >
+                {showAccountForm ? "Cancel" : "+ Connect Ad Account"}
+              </button>
+            </div>
+            {showAccountForm && (
+              <form className="inline-form" onSubmit={handleConnectAdAccount}>
+                <div className="inline-form-grid">
+                  <label className="deal-stage-control">
+                    <span>Platform</span>
+                    <select
+                      value={accPlatform}
+                      onChange={(e) => setAccPlatform(e.target.value)}
+                    >
+                      <option value="meta">Meta</option>
+                      <option value="google">Google</option>
+                      <option value="tiktok">TikTok</option>
+                      <option value="linkedin">LinkedIn</option>
+                    </select>
+                  </label>
+                  <label className="deal-stage-control">
+                    <span>Account Name</span>
+                    <input
+                      type="text"
+                      required
+                      value={accName}
+                      onChange={(e) => setAccName(e.target.value)}
+                      placeholder="DFS Nigeria Meta Ads"
+                    />
+                  </label>
+                  <label className="deal-stage-control">
+                    <span>External Account ID</span>
+                    <input
+                      type="text"
+                      required
+                      value={accExternalId}
+                      onChange={(e) => setAccExternalId(e.target.value)}
+                      placeholder="act_100200300"
+                    />
+                  </label>
+                </div>
+                <div className="inline-form-actions">
+                  <button
+                    type="submit"
+                    className="button primary"
+                    disabled={busyKey === "ad_account:create"}
+                  >
+                    {busyKey === "ad_account:create"
+                      ? "Connecting..."
+                      : "Connect Account"}
+                  </button>
+                </div>
+              </form>
+            )}
             {adAccounts.length > 0 ? (
               <ul className="mc-list">
                 {adAccounts.slice(0, 12).map((acc) => (
@@ -369,7 +572,114 @@ export function RevenueAutopilotPanel({
           </div>
 
           <div className="mc-card">
-            <h3 className="ri-subheading">Ad Campaigns (SpendingGuard)</h3>
+            <div className="mc-task-top">
+              <h3 className="ri-subheading">Ad Campaigns (SpendingGuard)</h3>
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => setShowCampaignForm((prev) => !prev)}
+              >
+                {showCampaignForm ? "Cancel" : "+ New Ad Campaign"}
+              </button>
+            </div>
+            {showCampaignForm &&
+              (adAccounts.length === 0 || budgets.length === 0 ? (
+                <p className="mc-meta">
+                  Connect at least one ad account and ensure an account budget
+                  allocation exists before drafting a SpendingGuard ad campaign.
+                </p>
+              ) : (
+                <form className="inline-form" onSubmit={handleCreateAdCampaign}>
+                  <div className="inline-form-grid">
+                    <label className="deal-stage-control">
+                      <span>Ad Account</span>
+                      <select
+                        value={campAccountId || String(adAccounts[0]?.id ?? "")}
+                        onChange={(e) => setCampAccountId(e.target.value)}
+                      >
+                        {adAccounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.account_name} ({acc.platform})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="deal-stage-control">
+                      <span>Budget Allocation</span>
+                      <select
+                        value={campBudgetId || String(budgets[0]?.id ?? "")}
+                        onChange={(e) => setCampBudgetId(e.target.value)}
+                      >
+                        {budgets.map((budget) => (
+                          <option key={budget.id} value={budget.id}>
+                            {budget.name} ({budget.financial_autonomy_level} ·{" "}
+                            {formatMoneyMinor(
+                              budget.cap_minor,
+                              budget.currency,
+                            )}
+                            )
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="deal-stage-control">
+                      <span>Campaign Name</span>
+                      <input
+                        type="text"
+                        required
+                        value={campName}
+                        onChange={(e) => setCampName(e.target.value)}
+                        placeholder="Lagos Lead Gen Burst"
+                      />
+                    </label>
+                    <label className="deal-stage-control">
+                      <span>Objective</span>
+                      <select
+                        value={campObjective}
+                        onChange={(e) => setCampObjective(e.target.value)}
+                      >
+                        <option value="leads">Leads</option>
+                        <option value="traffic">Traffic</option>
+                        <option value="conversions">Conversions</option>
+                        <option value="awareness">Awareness</option>
+                      </select>
+                    </label>
+                    <label className="deal-stage-control">
+                      <span>Total Budget (NGN)</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1000"
+                        required
+                        value={campTotalBudgetNgn}
+                        onChange={(e) => setCampTotalBudgetNgn(e.target.value)}
+                      />
+                    </label>
+                    <label className="deal-stage-control">
+                      <span>Daily Cap (NGN)</span>
+                      <input
+                        type="number"
+                        min="1"
+                        step="1000"
+                        required
+                        value={campDailyCapNgn}
+                        onChange={(e) => setCampDailyCapNgn(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="inline-form-actions">
+                    <button
+                      type="submit"
+                      className="button primary"
+                      disabled={busyKey === "ad_campaign:create"}
+                    >
+                      {busyKey === "ad_campaign:create"
+                        ? "Drafting..."
+                        : "Draft Ad Campaign"}
+                    </button>
+                  </div>
+                </form>
+              ))}
             {adCampaigns.length > 0 ? (
               <ul className="mc-list">
                 {adCampaigns.slice(0, 12).map((camp) => {

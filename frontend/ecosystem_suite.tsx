@@ -132,6 +132,19 @@ export function EcosystemSuitePanel({
   const [actionError, setActionError] = useState<string | null>(null);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
 
+  // Agency client link form
+  const [showAgencyForm, setShowAgencyForm] = useState(false);
+  const [clientWorkspaceKey, setClientWorkspaceKey] = useState("");
+  const [clientAccessScope, setClientAccessScope] = useState("read_only");
+
+  // Marketplace template form
+  const [showTemplateForm, setShowTemplateForm] = useState(false);
+  const [tplTitle, setTplTitle] = useState("");
+  const [tplSlug, setTplSlug] = useState("");
+  const [tplCategory, setTplCategory] = useState("brain_playbook");
+  const [tplVisibility, setTplVisibility] = useState("account");
+  const [tplDescription, setTplDescription] = useState("");
+
   // White-label form state
   const [brandName, setBrandName] = useState("");
   const [customDomain, setCustomDomain] = useState("");
@@ -324,6 +337,52 @@ export function EcosystemSuitePanel({
     }
   }
 
+  async function handleLinkAgencyClient(event: FormEvent) {
+    event.preventDefault();
+    const res = await requestJson<{ agency_client?: AgencyClientItem }>(
+      "agency:create",
+      "POST",
+      `${workspaceBase}/agency_clients`,
+      {
+        client_workspace_key: clientWorkspaceKey.trim(),
+        access_scope: clientAccessScope,
+      },
+    );
+    if (res?.agency_client) {
+      setClientWorkspaceKey("");
+      setClientAccessScope("read_only");
+      setShowAgencyForm(false);
+      setStatusNotice("Agency client workspace linked.");
+    }
+  }
+
+  async function handleCreateTemplate(event: FormEvent) {
+    event.preventDefault();
+    const payload: Record<string, unknown> = {
+      title: tplTitle.trim(),
+      slug: tplSlug.trim().toLowerCase(),
+      category: tplCategory,
+      visibility: tplVisibility,
+      payload: {},
+    };
+    if (tplDescription.trim()) payload.description = tplDescription.trim();
+    const res = await requestJson<{
+      marketplace_template?: MarketplaceTemplateItem;
+    }>(
+      "marketplace:create",
+      "POST",
+      `${workspaceBase}/marketplace_templates`,
+      payload,
+    );
+    if (res?.marketplace_template) {
+      setTplTitle("");
+      setTplSlug("");
+      setTplDescription("");
+      setShowTemplateForm(false);
+      setStatusNotice("Marketplace template drafted.");
+    }
+  }
+
   async function handleSaveWhiteLabel(event: FormEvent) {
     event.preventDefault();
     const res = await requestJson<{
@@ -460,56 +519,104 @@ export function EcosystemSuitePanel({
         </p>
       )}
 
-      {activeTab === "agency" &&
-        (agencyClients.length > 0 ? (
-          <ul className="mc-list">
-            {agencyClients.slice(0, 12).map((link) => {
-              const isBusy = busyKey === `agency:${link.id}`;
-              const label =
-                link.client_workspace_name ||
-                link.client_workspace_key ||
-                `Workspace #${link.client_business_id}`;
-              return (
-                <li key={link.id} className="mc-task">
-                  <div className="mc-task-top">
-                    <div>
-                      <span className="mc-row-title">{label}</span>
-                      <span className="mc-meta">
-                        Scope: {link.access_scope.replace("_", " ")} · Client ID{" "}
-                        <span className="tabular-nums">
-                          #{link.client_business_id}
+      {activeTab === "agency" && (
+        <div className="ri-section">
+          <div className="mc-actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => setShowAgencyForm((prev) => !prev)}
+            >
+              {showAgencyForm ? "Cancel" : "+ Link Agency Client"}
+            </button>
+          </div>
+          {showAgencyForm && (
+            <form className="inline-form" onSubmit={handleLinkAgencyClient}>
+              <div className="inline-form-grid">
+                <label className="deal-stage-control">
+                  <span>Client Workspace Key</span>
+                  <input
+                    type="text"
+                    required
+                    value={clientWorkspaceKey}
+                    onChange={(e) => setClientWorkspaceKey(e.target.value)}
+                    placeholder="client-workspace-key"
+                  />
+                </label>
+                <label className="deal-stage-control">
+                  <span>Access Scope</span>
+                  <select
+                    value={clientAccessScope}
+                    onChange={(e) => setClientAccessScope(e.target.value)}
+                  >
+                    <option value="read_only">Read Only</option>
+                    <option value="managed">Managed</option>
+                  </select>
+                </label>
+              </div>
+              <div className="inline-form-actions">
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={busyKey === "agency:create"}
+                >
+                  {busyKey === "agency:create" ? "Linking..." : "Link Client"}
+                </button>
+              </div>
+            </form>
+          )}
+          {agencyClients.length > 0 ? (
+            <ul className="mc-list">
+              {agencyClients.slice(0, 12).map((link) => {
+                const isBusy = busyKey === `agency:${link.id}`;
+                const label =
+                  link.client_workspace_name ||
+                  link.client_workspace_key ||
+                  `Workspace #${link.client_business_id}`;
+                return (
+                  <li key={link.id} className="mc-task">
+                    <div className="mc-task-top">
+                      <div>
+                        <span className="mc-row-title">{label}</span>
+                        <span className="mc-meta">
+                          Scope: {link.access_scope.replace("_", " ")} · Client
+                          ID{" "}
+                          <span className="tabular-nums">
+                            #{link.client_business_id}
+                          </span>
                         </span>
+                      </div>
+                      <span className={activeRevokedClass(link.status)}>
+                        {link.status}
                       </span>
                     </div>
-                    <span className={activeRevokedClass(link.status)}>
-                      {link.status}
-                    </span>
-                  </div>
-                  {link.status === "active" && (
-                    <div className="mc-actions">
-                      <button
-                        type="button"
-                        className="button"
-                        disabled={isBusy}
-                        onClick={() =>
-                          void requestJson(
-                            `agency:${link.id}`,
-                            "POST",
-                            `${workspaceBase}/agency_clients/${link.id}/revoke`,
-                          )
-                        }
-                      >
-                        Revoke
-                      </button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mc-empty">No linked agency client workspaces yet.</p>
-        ))}
+                    {link.status === "active" && (
+                      <div className="mc-actions">
+                        <button
+                          type="button"
+                          className="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void requestJson(
+                              `agency:${link.id}`,
+                              "POST",
+                              `${workspaceBase}/agency_clients/${link.id}/revoke`,
+                            )
+                          }
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mc-empty">No linked agency client workspaces yet.</p>
+          )}
+        </div>
+      )}
 
       {activeTab === "whitelabel" && (
         <form className="mc-card eco-form" onSubmit={handleSaveWhiteLabel}>
@@ -626,77 +733,158 @@ export function EcosystemSuitePanel({
         </form>
       )}
 
-      {activeTab === "marketplace" &&
-        (templates.length > 0 ? (
-          <ul className="mc-list">
-            {templates.slice(0, 12).map((tpl) => {
-              const isBusy = busyKey?.startsWith(`tpl:${tpl.id}:`);
-              return (
-                <li key={tpl.id} className="mc-task">
-                  <div className="mc-task-top">
-                    <div>
-                      <span className="mc-row-title">{tpl.title}</span>
-                      <span className="mc-meta">
-                        <span className="tabular-nums">{tpl.slug}</span> ·{" "}
-                        {tpl.category.replace("_", " ")} · {tpl.visibility} ·{" "}
-                        <span className="tabular-nums">
-                          {tpl.install_count}
-                        </span>{" "}
-                        install(s)
+      {activeTab === "marketplace" && (
+        <div className="ri-section">
+          <div className="mc-actions">
+            <button
+              type="button"
+              className="button primary"
+              onClick={() => setShowTemplateForm((prev) => !prev)}
+            >
+              {showTemplateForm ? "Cancel" : "+ New Template"}
+            </button>
+          </div>
+          {showTemplateForm && (
+            <form className="inline-form" onSubmit={handleCreateTemplate}>
+              <div className="inline-form-grid">
+                <label className="deal-stage-control">
+                  <span>Template Title</span>
+                  <input
+                    type="text"
+                    required
+                    value={tplTitle}
+                    onChange={(e) => setTplTitle(e.target.value)}
+                    placeholder="Lagos B2B Pipeline Playbook"
+                  />
+                </label>
+                <label className="deal-stage-control">
+                  <span>Slug</span>
+                  <input
+                    type="text"
+                    required
+                    value={tplSlug}
+                    onChange={(e) => setTplSlug(e.target.value)}
+                    placeholder="lagos-b2b-playbook"
+                  />
+                </label>
+                <label className="deal-stage-control">
+                  <span>Category</span>
+                  <select
+                    value={tplCategory}
+                    onChange={(e) => setTplCategory(e.target.value)}
+                  >
+                    <option value="brain_playbook">Brain Playbook</option>
+                    <option value="funnel_blueprint">Funnel Blueprint</option>
+                    <option value="content_pack">Content Pack</option>
+                    <option value="sales_sequence">Sales Sequence</option>
+                  </select>
+                </label>
+                <label className="deal-stage-control">
+                  <span>Visibility</span>
+                  <select
+                    value={tplVisibility}
+                    onChange={(e) => setTplVisibility(e.target.value)}
+                  >
+                    <option value="private">Private</option>
+                    <option value="account">Account</option>
+                    <option value="marketplace">Marketplace</option>
+                  </select>
+                </label>
+              </div>
+              <label className="deal-stage-control">
+                <span>Description (Optional)</span>
+                <textarea
+                  rows={2}
+                  value={tplDescription}
+                  onChange={(e) => setTplDescription(e.target.value)}
+                  placeholder="Reusable qualification rubric and outreach playbook."
+                />
+              </label>
+              <div className="inline-form-actions">
+                <button
+                  type="submit"
+                  className="button primary"
+                  disabled={busyKey === "marketplace:create"}
+                >
+                  {busyKey === "marketplace:create"
+                    ? "Saving..."
+                    : "Draft Template"}
+                </button>
+              </div>
+            </form>
+          )}
+          {templates.length > 0 ? (
+            <ul className="mc-list">
+              {templates.slice(0, 12).map((tpl) => {
+                const isBusy = busyKey?.startsWith(`tpl:${tpl.id}:`);
+                return (
+                  <li key={tpl.id} className="mc-task">
+                    <div className="mc-task-top">
+                      <div>
+                        <span className="mc-row-title">{tpl.title}</span>
+                        <span className="mc-meta">
+                          <span className="tabular-nums">{tpl.slug}</span> ·{" "}
+                          {tpl.category.replace("_", " ")} · {tpl.visibility} ·{" "}
+                          <span className="tabular-nums">
+                            {tpl.install_count}
+                          </span>{" "}
+                          install(s)
+                        </span>
+                      </div>
+                      <span className={templateStatusClass(tpl.status)}>
+                        {tpl.status}
                       </span>
                     </div>
-                    <span className={templateStatusClass(tpl.status)}>
-                      {tpl.status}
-                    </span>
-                  </div>
-                  <div className="mc-actions">
-                    {tpl.status === "draft" && (
-                      <button
-                        type="button"
-                        className="button primary"
-                        disabled={Boolean(isBusy)}
-                        onClick={() =>
-                          void requestJson(
-                            `tpl:${tpl.id}:publish`,
-                            "POST",
-                            `${workspaceBase}/marketplace_templates/${tpl.id}/publish`,
-                          )
-                        }
-                      >
-                        Publish
-                      </button>
-                    )}
-                    {tpl.status === "published" && (
-                      <button
-                        type="button"
-                        className="button primary"
-                        disabled={Boolean(isBusy)}
-                        onClick={async () => {
-                          const res = await requestJson<{
-                            marketplace_template?: MarketplaceTemplateItem;
-                          }>(
-                            `tpl:${tpl.id}:install`,
-                            "POST",
-                            `${workspaceBase}/marketplace_templates/${tpl.id}/install`,
-                          );
-                          if (res?.marketplace_template) {
-                            setStatusNotice(
-                              `Installed blueprint "${tpl.title}".`,
-                            );
+                    <div className="mc-actions">
+                      {tpl.status === "draft" && (
+                        <button
+                          type="button"
+                          className="button primary"
+                          disabled={Boolean(isBusy)}
+                          onClick={() =>
+                            void requestJson(
+                              `tpl:${tpl.id}:publish`,
+                              "POST",
+                              `${workspaceBase}/marketplace_templates/${tpl.id}/publish`,
+                            )
                           }
-                        }}
-                      >
-                        Install
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p className="mc-empty">No marketplace templates available yet.</p>
-        ))}
+                        >
+                          Publish
+                        </button>
+                      )}
+                      {tpl.status === "published" && (
+                        <button
+                          type="button"
+                          className="button primary"
+                          disabled={Boolean(isBusy)}
+                          onClick={async () => {
+                            const res = await requestJson<{
+                              marketplace_template?: MarketplaceTemplateItem;
+                            }>(
+                              `tpl:${tpl.id}:install`,
+                              "POST",
+                              `${workspaceBase}/marketplace_templates/${tpl.id}/install`,
+                            );
+                            if (res?.marketplace_template) {
+                              setStatusNotice(
+                                `Installed blueprint "${tpl.title}".`,
+                              );
+                            }
+                          }}
+                        >
+                          Install
+                        </button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mc-empty">No marketplace templates available yet.</p>
+          )}
+        </div>
+      )}
 
       {activeTab === "keys" && (
         <div className="ri-section">
