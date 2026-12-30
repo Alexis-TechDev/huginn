@@ -146,3 +146,23 @@ The isolated Rails and PostgreSQL checks in spec/company_profiles_docker_check.r
 ## Phase 4B.2.3 · Multi-company consolidation
 
 The workspace now runs locally on persistent PostgreSQL storage. Reconciled memberships and restored records survived a PostgreSQL restart. An isolated restore of the encrypted pre-transition backup succeeded. Phase 4B.3 awaits independent review of both checkpoints. See the [multi-company consolidation report](PHASE_4B23_MULTI_COMPANY_CONSOLIDATION_REPORT.md) for verification and recovery outcomes.
+
+## DFS RevenueOS · R0-REC-A preservation and source recovery
+
+Preserved local master at `2efb36f190960dc939fa3b4711fecc9b928d5aac` with a local-only recovery ref and a complete-history Git bundle verified against the captured master and origin/master refs. The sibling recovery worktree uses `codex/dfs-intelligence-v2-r0-rec-a` at `ec4dbfde53aca9ad780b61167f35757ec252a221` for the R0-D documents and the application baseline at `18157856`. Both branches retain all 13 original checkpoint commits.
+
+Compared the original tracked paths, restored route and all 51 deleted template contents against Git history. The recovered set contains 38 original Huginn views and 13 DFS views. The [recovery plan](reports/REVENUEOS_R0_REC_A_RECOVERY_PLAN.md) records backup custody, the local blueprint and the proposed review sequence. Runtime, database, deployment and integration state remain unverified. R0-SEC-F.2C-R2 remains BLOCKED. Security acceptance, publication and deployment remain on HOLD. Await owner review before REC-B.
+
+The source and copied blueprint matched by SHA-256. The backup digest matched the recovery plan, and all 13 new local document links resolved.
+
+## DFS RevenueOS · R0-REC-B functional verification
+
+The [REC-B verification report](reports/REVENUEOS_R0_REC_B_VERIFICATION.md) records the read-only Docker and PostgreSQL inventory and isolated synthetic results on recovery HEAD `ec4dbfde`. The active R7 image lacks the 51 recovered templates. Its database has zero pilot businesses or leads. Pre-R7 and rollback copies each retain two businesses and seven leads, with different DevForge owner counts. No operational data was changed.
+
+All 19 mocked and seven Rails browser cases passed within the recorded scope. All 55 authenticated probes returned HTTP 200 with local Graphviz. Selected Huginn RSpec finished at 269/270. Four legacy DFS checks failed. The installed test bundle differs from the lock in eight gems. Synthetic containers were stopped and retained. Exact-lock verification, protected restore rehearsal, identity reconciliation and owner review remain open. Operational recovery and R0-SEC-F.2C-R2 remain BLOCKED. Security acceptance, publication and deployment remain on HOLD.
+
+## DFS RevenueOS · R0-REC-C isolated data recovery
+
+The [REC-C verification report](reports/REVENUEOS_R0_REC_C_ISOLATED_RECOVERY.md) records three Windows DPAPI-protected database backups, matching restores across 167 public table instances and a separate pre-R7 working clone. Both businesses, seven leads, the original administrator and the DevForge-only owner were preserved with their existing scopes. Five recovered-branch migrations added eight empty tables. All 36 original application table fingerprints matched.
+
+All 61 read-only Rails checks passed before and after restarting the isolated working PostgreSQL container. Password login, production keys and exact-lock runtime remain unverified. The new containers are stopped and retained. All three source inventories matched at the final check. No live data or master changes. Operational cutover and R0-SEC-F.2C-R2 remain BLOCKED. Security acceptance, publication and deployment remain on HOLD.
